@@ -15,6 +15,27 @@ import java.util.Locale
 
 @Source
 abstract class BarManga : Madara() {
+
+    override fun latestUpdatesRequest(page: Int): Request {
+        val url = "$baseUrl/${mangaSubString}/page/$page/".toHttpUrl().newBuilder().apply {
+            addQueryParameter("m_orderby", "new-manga")
+        }.build()
+
+        return GET(url, headers)
+    }
+
+    override fun latestUpdatesParse(response: Response): MangaPage {
+        val document = response.asJsoup()
+
+        val mangas = document.select(archiveSelector()).map { element ->
+            popularMangaFromElement(element)
+        }
+        val hasNextPage = document.selectFirst("a.nextpostslink, .nav-previous, a:contains(Siguiente)") != null
+
+        return MangaPage(mangas, hasNextPage)
+    }
+
+
     override val chapterDateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT)
 
     override val mangaDetailsSelectorTitle = ".breadcrumb > li:last-child > a"

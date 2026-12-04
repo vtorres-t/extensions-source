@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Lunar Manga"
-    versionCode = 15
+    versionCode = 16
     contentWarning = ContentWarning.MIXED
     libVersion = "1.6"
 
@@ -16,13 +16,13 @@ keiyoushi {
     )
 
     deeplink {
-        host("lunarx.to")
+        host("lunarx.cz")
         path("/manga/..*")
     }
 
     languages.forEach { language ->
         source {
-            baseUrl = "https://lunarx.to"
+            baseUrl = "https://lunarx.cz"
             lang = language
         }
     }

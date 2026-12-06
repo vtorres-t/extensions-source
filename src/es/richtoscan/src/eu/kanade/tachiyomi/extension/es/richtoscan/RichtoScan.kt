@@ -1,9 +1,9 @@
 package eu.kanade.tachiyomi.extension.es.richtoscan
 
 import eu.kanade.tachiyomi.multisrc.madara.Madara
-import eu.kanade.tachiyomi.source.model.SChapter
 import keiyoushi.annotation.Source
 import keiyoushi.network.rateLimit
+import keiyoushi.source.model.SChapter
 import okhttp3.OkHttpClient
 import org.jsoup.nodes.Element
 import java.time.LocalDate
@@ -32,7 +32,7 @@ abstract class RichtoScan : Madara() {
         if (!dateText.isNullOrBlank()) {
             runCatching {
                 val parsedDate = LocalDate.parse(dateText, chapterDateFormat)
-                date_upload = parsedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                dateUpload = parsedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
             }
         }
     }

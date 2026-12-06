@@ -6,10 +6,10 @@ import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.multisrc.madara.Madara
 import eu.kanade.tachiyomi.source.ConfigurableSource
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.rateLimit
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import keiyoushi.utils.getPreferences
 import okhttp3.OkHttpClient
 import org.jsoup.nodes.Element
@@ -47,7 +47,7 @@ abstract class TaurusFansub :
             ?: imageElement?.attr("abs:data-lazy-src")
 
         if (!imageUrl.isNullOrBlank()) {
-            manga.thumbnail_url = imageUrl
+            manga.thumbnailUrl = imageUrl
         }
 
         return manga

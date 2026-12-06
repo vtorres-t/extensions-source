@@ -259,7 +259,6 @@ abstract class MangaCrab : KeiSource() {
         }
     }
 
-
     override fun getImageRequest(page: Page): Request {
         val pageUrl = page.imageUrl.orEmpty()
         val imageUrl = pageUrl.substringBefore("#nodeHeader=")

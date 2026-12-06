@@ -6,10 +6,14 @@ import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.multisrc.madara.Madara
 import eu.kanade.tachiyomi.source.ConfigurableSource
+<<<<<<< HEAD
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+=======
+>>>>>>> upstream/main
 import keiyoushi.annotation.Source
 import keiyoushi.network.rateLimit
+import keiyoushi.source.model.SChapter
 import keiyoushi.utils.getPreferences
 import okhttp3.OkHttpClient
 import org.jsoup.nodes.Element

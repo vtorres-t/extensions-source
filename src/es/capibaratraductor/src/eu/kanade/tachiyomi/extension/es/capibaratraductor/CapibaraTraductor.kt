@@ -6,16 +6,16 @@ import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.WebViewTimeoutException
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
@@ -71,9 +71,9 @@ abstract class CapibaraTraductor :
         .add("x-organization", organizationSlug)
         .build()
 
-    override suspend fun getPopularManga(page: Int): MangasPage = parseMangaList(mangaListUrl(page).addQueryParameter("order", "popular").build(), page, headers)
+    override suspend fun getPopularMangaList(page: Int): MangasPage = parseMangaList(mangaListUrl(page).addQueryParameter("order", "popular").build(), page, headers)
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = parseMangaList(mangaListUrl(page).addQueryParameter("order", "latest").build(), page, headers)
+    override suspend fun getLatestMangaList(page: Int): MangasPage = parseMangaList(mangaListUrl(page).addQueryParameter("order", "latest").build(), page, headers)
 
     override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
         val url = mangaListUrl(page)
@@ -139,7 +139,7 @@ abstract class CapibaraTraductor :
         val manga = SManga.create().apply {
             this.url = "$seriesSlug/${segments[0]}"
         }
-        return getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga
+        return getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga()
     }
 
     override fun getMangaUrl(manga: SManga): String {
@@ -147,7 +147,7 @@ abstract class CapibaraTraductor :
         return "$baseUrl/$organizationSlug/manga/$seriesSlug"
     }
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -165,7 +165,7 @@ abstract class CapibaraTraductor :
         val chapterList = result.chapters
             ?.filter { !it.isUnreleased }
             ?.map { it.toSChapter(seriesSlug, organizationSlug, result.chapterLabelMode, jointSlug) }
-            ?.filter { it.date_upload < now }
+            ?.filter { it.dateUpload < now }
             ?: emptyList()
 
         return SMangaUpdate(details, chapterList)
@@ -230,7 +230,7 @@ abstract class CapibaraTraductor :
 
     override val supportsRelatedMangas get() = true
 
-    override suspend fun fetchRelatedMangaList(manga: SManga): List<SManga> {
+    override suspend fun getRelatedMangaList(manga: SManga): List<SManga> {
         val ids = fetchSeries(manga).usersAlsoReadMangaCustomIds?.takeIf { it.isNotBlank() } ?: return emptyList()
         val url = "$baseUrl/api/manga-custom".toHttpUrl().newBuilder()
             .addQueryParameter("ids", ids)

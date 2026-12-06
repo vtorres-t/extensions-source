@@ -224,7 +224,7 @@ abstract class MangaCrab : KeiSource() {
         val url = "$baseUrl/api/mv/mangas/$mangaId/chapter"
             .toHttpUrl()
             .newBuilder()
-            .addQueryParameter("chapter_slug", chapter.url.substringAfterLast('/'))
+            .addQueryParameter("chapter_slug", chapter.url.trimEnd('/').substringAfterLast('/'))
             .build()
 
         val chapterDto = client
@@ -240,22 +240,25 @@ abstract class MangaCrab : KeiSource() {
             ?.header
             .orEmpty()
 
-        return chapterDto.content
+        val pageUrls = chapterDto.content
             ?.pages
-            ?.mapIndexed { index, imageUrl ->
-                val imageUrlWithHeader = if (securityHeader.isBlank()) {
-                    imageUrl
-                } else {
-                    "$imageUrl#nodeHeader=$securityHeader"
-                }
-
-                Page(
-                    index = index,
-                    imageUrl = imageUrlWithHeader,
-                )
-            }
+            ?.ifEmpty { chapterDto.content.images }
             .orEmpty()
+
+        return pageUrls.mapIndexed { index, imageUrl ->
+            val imageUrlWithHeader = if (securityHeader.isBlank()) {
+                imageUrl
+            } else {
+                "$imageUrl#nodeHeader=$securityHeader"
+            }
+
+            Page(
+                index = index,
+                imageUrl = imageUrlWithHeader,
+            )
+        }
     }
+
 
     override fun getImageRequest(page: Page): Request {
         val pageUrl = page.imageUrl.orEmpty()

@@ -75,4 +75,5 @@ data class MangaCrabSecurityDto(
 data class MangaCrabChapterContentDto(
     val type: String = "",
     val pages: List<String> = emptyList(),
+    val images: List<String> = emptyList(),
 )

@@ -205,6 +205,7 @@ abstract class MangaCrab : KeiSource() {
             chapters = if (fetchChapters) {
                 chaptersDto
                     ?.items
+                    ?.filterNot { it.is_locked }
                     ?.map { chapter ->
                         chapter.asSChapter(requireNotNull(mangaId))
                     }

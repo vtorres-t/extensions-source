@@ -1,5 +1,10 @@
 package eu.kanade.tachiyomi.extension.es.mangacrab
 
+import android.content.SharedPreferences
+import androidx.preference.EditTextPreference
+import androidx.preference.PreferenceScreen
+import eu.kanade.tachiyomi.source.ConfigurableSource
+import keiyoushi.utils.getPreferencesLazy
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import keiyoushi.annotation.Source
@@ -22,7 +27,7 @@ import okhttp3.Request
 import kotlin.time.Instant
 
 @Source
-abstract class MangaCrab : KeiSource() {
+abstract class MangaCrab : KeiSource(), ConfigurableSource {
 
     override fun getMangaUrl(manga: SManga): String = baseUrl + manga.url
 
@@ -62,25 +67,20 @@ abstract class MangaCrab : KeiSource() {
 
     private val preferences: SharedPreferences by getPreferencesLazy()
 
-    override val client = super.client.newBuilder()
-        .addInterceptor { chain ->
-            val clientKey = preferences.getString(PREF_CLIENT_KEY, DEFAULT_CLIENT_KEY)
-                ?.takeIf { it.isNotBlank() }
-                ?: DEFAULT_CLIENT_KEY
-            val userAgent = preferences.getString(PREF_USER_AGENT_KEY, DEFAULT_USER_AGENT)
-                ?.takeIf { it.isNotBlank() }
-                ?: DEFAULT_USER_AGENT
+    override fun headersBuilder() = super.headersBuilder().apply {
+        val clientKey = preferences.getString(PREF_CLIENT_KEY, DEFAULT_CLIENT_KEY)
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_CLIENT_KEY
+        val userAgent = preferences.getString(PREF_USER_AGENT_KEY, DEFAULT_USER_AGENT)
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_USER_AGENT
 
-            val req = chain.request().newBuilder()
-                .header("User-Agent", userAgent)
-                .header("Referer", "$baseUrl/")
-                .header("Sec-Fetch-Mode", "cors")
-                .header("Sec-Fetch-Site", "same-origin")
-                .header("x-mv-client", clientKey)
-                .build()
-            chain.proceed(req)
-        }
-        .build()
+        set("User-Agent", userAgent)
+        set("Referer", "$baseUrl/")
+        set("Sec-Fetch-Mode", "cors")
+        set("Sec-Fetch-Site", "same-origin")
+        set("x-mv-client", clientKey)
+    }
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {
         EditTextPreference(screen.context).apply {

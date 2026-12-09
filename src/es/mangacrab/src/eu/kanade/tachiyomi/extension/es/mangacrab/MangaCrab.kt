@@ -60,21 +60,53 @@ abstract class MangaCrab : KeiSource() {
         )
     }
 
-    override val client: okhttp3.OkHttpClient = super.client.newBuilder()
+    private val preferences: SharedPreferences by getPreferencesLazy()
+
+    override val client = super.client.newBuilder()
         .addInterceptor { chain ->
-            val request = chain.request().newBuilder()
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-                .header("Accept", "*/*")
-                .header("Accept-Language", "es-ES,es;q=0.5")
+            val clientKey = preferences.getString(PREF_CLIENT_KEY, DEFAULT_CLIENT_KEY)
+                ?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_CLIENT_KEY
+            val userAgent = preferences.getString(PREF_USER_AGENT_KEY, DEFAULT_USER_AGENT)
+                ?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_USER_AGENT
+
+            val req = chain.request().newBuilder()
+                .header("User-Agent", userAgent)
                 .header("Referer", "$baseUrl/")
-                .header("Sec-Fetch-Dest", "empty")
                 .header("Sec-Fetch-Mode", "cors")
                 .header("Sec-Fetch-Site", "same-origin")
-                .header("x-mv-client", "DxzbLXG57gF3k8tV")
+                .header("x-mv-client", clientKey)
                 .build()
-            chain.proceed(request)
+            chain.proceed(req)
         }
         .build()
+
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        EditTextPreference(screen.context).apply {
+            key = PREF_CLIENT_KEY
+            title = "Client Header (x-mv-client)"
+            summary = "Valor actual: ${preferences.getString(PREF_CLIENT_KEY, DEFAULT_CLIENT_KEY)}"
+            setDefaultValue(DEFAULT_CLIENT_KEY)
+            setOnPreferenceChangeListener { _, newValue ->
+                summary = "Valor actual: $newValue"
+                true
+            }
+        }.also(screen::addPreference)
+
+        EditTextPreference(screen.context).apply {
+            key = PREF_USER_AGENT_KEY
+            title = "User-Agent"
+            summary = preferences.getString(PREF_USER_AGENT_KEY, DEFAULT_USER_AGENT)
+            setDefaultValue(DEFAULT_USER_AGENT)
+            setOnPreferenceChangeListener { _, newValue ->
+                summary = newValue.toString()
+                true
+            }
+        }.also(screen::addPreference)
+    }
+
+
 
 
     override suspend fun getPopularMangaList(page: Int): MangasPage = getMangasPage(
@@ -335,5 +367,12 @@ abstract class MangaCrab : KeiSource() {
     companion object {
         private const val PER_PAGE = 24
         private const val CHAPTERS_PER_PAGE = 5000
+
+        private const val PREF_CLIENT_KEY = "pref_mv_client_header"
+        private const val DEFAULT_CLIENT_KEY = "DxzbLXG57gF3k8tV"
+
+        private const val PREF_USER_AGENT_KEY = "pref_mv_user_agent"
+        private const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     }
+
 }

@@ -4,7 +4,6 @@ import android.content.SharedPreferences
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.source.ConfigurableSource
-import keiyoushi.utils.getPreferencesLazy
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import keiyoushi.annotation.Source
@@ -16,6 +15,7 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
+import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -27,7 +27,9 @@ import okhttp3.Request
 import kotlin.time.Instant
 
 @Source
-abstract class MangaCrab : KeiSource(), ConfigurableSource {
+abstract class MangaCrab :
+    KeiSource(),
+    ConfigurableSource {
 
     override fun getMangaUrl(manga: SManga): String = baseUrl + manga.url
 

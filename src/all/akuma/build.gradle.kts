@@ -6,9 +6,8 @@ plugins {
 
 keiyoushi {
     name = "Akuma"
-    versionCode = 11
+    versionCode = 12
     contentWarning = ContentWarning.NSFW
-    libVersion = "1.6"
 
     listOf(
         "all",

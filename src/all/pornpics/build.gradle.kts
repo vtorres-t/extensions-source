@@ -6,9 +6,8 @@ plugins {
 
 keiyoushi {
     name = "PornPics"
-    versionCode = 2
+    versionCode = 3
     contentWarning = ContentWarning.NSFW
-    libVersion = "1.6"
 
     listOf("en", "es").forEach { langCode ->
         source {

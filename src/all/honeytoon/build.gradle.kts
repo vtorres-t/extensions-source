@@ -8,7 +8,6 @@ keiyoushi {
     name = "Honeytoon"
     versionCode = 2
     contentWarning = ContentWarning.MIXED
-    libVersion = "1.6"
 
     listOf("en", "es").forEach {
         source {

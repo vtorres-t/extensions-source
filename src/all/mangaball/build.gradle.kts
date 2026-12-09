@@ -8,7 +8,6 @@ keiyoushi {
     name = "Manga Ball"
     versionCode = 8
     contentWarning = ContentWarning.MIXED
-    libVersion = "1.6"
 
     listOf(
         "en",

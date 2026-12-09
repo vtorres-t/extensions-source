@@ -8,7 +8,6 @@ keiyoushi {
     name = "BarManga"
     versionCode = 13
     contentWarning = ContentWarning.MIXED
-    libVersion = "1.6"
     theme = "madara"
 
     source {

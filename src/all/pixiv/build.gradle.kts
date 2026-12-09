@@ -8,7 +8,6 @@ keiyoushi {
     name = "Pixiv"
     versionCode = 1
     contentWarning = ContentWarning.MIXED
-    libVersion = "1.6"
 
     listOf("en").forEach {
         source {

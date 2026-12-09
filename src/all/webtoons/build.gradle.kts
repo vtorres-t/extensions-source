@@ -8,7 +8,6 @@ keiyoushi {
     name = "Webtoons.com"
     versionCode = 5
     contentWarning = ContentWarning.SAFE
-    libVersion = "1.6"
 
     listOf("en", "es").forEach { langCode ->
         source {

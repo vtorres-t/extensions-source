@@ -60,6 +60,23 @@ abstract class MangaCrab : KeiSource() {
         )
     }
 
+    override val client: okhttp3.OkHttpClient = super.client.newBuilder()
+        .addInterceptor { chain ->
+            val request = chain.request().newBuilder()
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                .header("Accept", "*/*")
+                .header("Accept-Language", "es-ES,es;q=0.5")
+                .header("Referer", "$baseUrl/")
+                .header("Sec-Fetch-Dest", "empty")
+                .header("Sec-Fetch-Mode", "cors")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("x-mv-client", "DxzbLXG57gF3k8tV")
+                .build()
+            chain.proceed(request)
+        }
+        .build()
+
+
     override suspend fun getPopularMangaList(page: Int): MangasPage = getMangasPage(
         page = page,
         feed = "discover",

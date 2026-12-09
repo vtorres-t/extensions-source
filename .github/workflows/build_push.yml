@@ -56,7 +56,7 @@ jobs:
             echo "CI_CHUNK_SIZE=35" >> "$GITHUB_ENV"
             echo "Keep not Spanish  modules: CI_CHUNK_SIZE set to 35"
           else
-            echo "CI_CHUNK_SIZE=6" >> "$GITHUB_ENV"
+            echo "CI_CHUNK_SIZE=8" >> "$GITHUB_ENV"
             echo "Removing not Spanish modules: CI_CHUNK_SIZE set to 6"
           
             advanced_clean_processor() {

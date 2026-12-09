@@ -8,7 +8,6 @@ keiyoushi {
     name = "Simply Hentai"
     versionCode = 3
     contentWarning = ContentWarning.NSFW
-    libVersion = "1.6"
 
     listOf("en", "es").forEach {
         source {

@@ -6,9 +6,8 @@ plugins {
 
 keiyoushi {
     name = "Luscious"
-    versionCode = 4
+    versionCode = 6
     contentWarning = ContentWarning.NSFW
-    libVersion = "1.6"
 
     listOf("en", "es", "other", "all").forEach {
         source {
@@ -23,8 +22,6 @@ keiyoushi {
     }
 
     deeplink {
-        host("www.luscious.net")
-        host("members.luscious.net")
         path("/albums/..*")
     }
 }

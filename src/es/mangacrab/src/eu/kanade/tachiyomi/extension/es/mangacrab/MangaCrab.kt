@@ -22,6 +22,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import kotlin.time.Instant
@@ -69,7 +70,7 @@ abstract class MangaCrab :
 
     private val preferences: SharedPreferences by getPreferencesLazy()
 
-    override fun headersBuilder() = super.headersBuilder().apply {
+    override fun Headers.Builder.configureHeaders(): Headers.Builder {
         val clientKey = preferences.getString(PREF_CLIENT_KEY, DEFAULT_CLIENT_KEY)
             ?.takeIf { it.isNotBlank() }
             ?: DEFAULT_CLIENT_KEY
@@ -77,11 +78,10 @@ abstract class MangaCrab :
             ?.takeIf { it.isNotBlank() }
             ?: DEFAULT_USER_AGENT
 
-        set("User-Agent", userAgent)
-        set("Referer", "$baseUrl/")
-        set("Sec-Fetch-Mode", "cors")
-        set("Sec-Fetch-Site", "same-origin")
-        set("x-mv-client", clientKey)
+        return set("User-Agent", userAgent)
+            .set("Sec-Fetch-Mode", "cors")
+            .set("Sec-Fetch-Site", "same-origin")
+            .set("x-mv-client", clientKey)
     }
 
     override fun setupPreferenceScreen(screen: PreferenceScreen) {

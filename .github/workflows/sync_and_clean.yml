@@ -2,7 +2,7 @@ name: Sync and Clean Fork
 
 on:
   schedule:
-    # Se ejecuta a las 00:00 y 12:00 UTC
+    # Se ejecuta a las 00:00, 08:00, 12:00, 15:00 y 18:00 UTC
     - cron: '0 0,8,12,15,18 * * *'
   workflow_dispatch:
 
@@ -11,7 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pull-requests: write
 
     steps:
       - name: Check out hijo
@@ -24,7 +23,7 @@ jobs:
       - name: Configurar Git
         run: |
           git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@://github.com"
+          git config --global user.email "41898282+github-actions[bot]@https://github.com"
 
       - name: Agregar repositorio padre (Upstream)
         run: |
@@ -129,7 +128,7 @@ jobs:
             done
           }
           
-          echo "Realizando fusión inicial (simulada)..."
+          echo "Realizando fusión inicial..."
           # Forzamos que intente el merge. Si hay conflictos, no detiene el script gracias al '|| true'
           git merge upstream/main --no-commit --no-ff || true
 
@@ -138,46 +137,9 @@ jobs:
 
           # Verificamos si QUEDAN marcas de conflicto (<<<<<<<) en los archivos supervivientes
           if git grep -q '^<<<<<<<' ; then
-            echo "⚠️ Conflictos detectados en los archivos conservados. Preparando Pull Request..."
-          
-            # Comprobar si ya existe un PR abierto
-            EXISTING_PR=$(GH_TOKEN="${{ secrets.BUILD_PREVIEW_TOKEN }}" gh pr list --repo "$GITHUB_REPOSITORY" --head "conflict-sync" --base "main" --state "open" --json number --jq 'length')
-          
-            if [ "$EXISTING_PR" -gt 0 ]; then
-              echo "✅ Ya existe un Pull Request abierto para resolver estos conflictos. No se creará otro."
-              git merge --abort
-              exit 0
-            fi
-
-            # Deshacemos el merge sucio inicial para crear la rama de conflicto limpia
+            echo "⚠️ Conflictos detectados en los archivos conservados. Abortando fusión."
             git merge --abort
-            git checkout -b conflict-sync
-          
-            # Volvemos a fusionar en la nueva rama y limpiamos para subir el escenario de conflicto real
-            git merge upstream/main --no-commit --no-ff || true
-            advanced_clean_processor
-          
-            if git diff --quiet && git diff --staged --quiet; then
-              echo "✅ Tras la limpieza no quedan cambios ni conflictos reales en esta rama. Cancelando PR."
-              git checkout main
-              git branch -D conflict-sync
-              exit 0
-            fi
-
-            git add .
-            git commit -m "chore: conflictos detectados al sincronizar con upstream"
-            git push origin conflict-sync --force
-
-            # Abrimos el PR
-            GH_TOKEN="${{ secrets.BUILD_PREVIEW_TOKEN }}" gh pr create \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "⚠️ Resolver conflictos de sincronización" \
-              --body "Este PR fue creado automáticamente debido a que se encontraron conflictos en los archivos filtrados por tus reglas de configuración. Por favor, resuelve los conflictos manualmente y mergea este PR hacia main." \
-              --base main \
-              --head conflict-sync
-          
-            echo "PR creado exitosamente. Terminando ejecución para intervención manual."
-            exit 0
+            exit 1
           fi
 
           if git diff --quiet && git diff --staged --quiet; then
@@ -186,10 +148,8 @@ jobs:
             git add .
             git commit -m "sync: limpieza"
             git push origin main
-            
+          
             echo "🚀 Sincronización exitosa. Lanzando CI..."
           
-            GH_TOKEN="${{ secrets.BUILD_PREVIEW_TOKEN }}" gh workflow run "build_push.yml" \
-              --repo "$GITHUB_REPOSITORY" \
-              --ref main
+            GH_TOKEN="${{ secrets.BUILD_PREVIEW_TOKEN }}" gh workflow run "build_push.yml"
           fi

@@ -1,6 +1,11 @@
 package eu.kanade.tachiyomi.extension.es.dragontranslationorg
 
+import android.content.SharedPreferences
+import androidx.preference.EditTextPreference
+import androidx.preference.PreferenceScreen
+import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.multisrc.madara.Madara
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
@@ -9,6 +14,7 @@ import keiyoushi.source.model.MangasPage
 import keiyoushi.source.model.SChapter
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.attrOrNull
+import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.parseAs
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -18,7 +24,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Source
-abstract class DragonTranslationOrg : Madara() {
+abstract class DragonTranslationOrg :
+    Madara(),
+    ConfigurableSource {
+
     override val supportsPostId = false
     override val chapterDateFormat = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.forLanguageTag("es"))
 
@@ -49,7 +58,15 @@ abstract class DragonTranslationOrg : Madara() {
     override val pageListParseSelector = "img.wp-manga-chapter-img"
 
     override fun archiveManga(element: Element, id: String) = super.archiveManga(element, id)?.apply {
-        element.attrOrNull("title")?.let { title = it }
+        element.attrOrNull("title")?.let { title = it.cleanTitle() }
+    }
+
+    override fun parseDetails(document: Document, id: String, preserveUrl: String?) = super.parseDetails(document, id, preserveUrl).apply {
+        title = title.cleanTitle()
+    }
+
+    override fun parseSearchCards(document: Document) = super.parseSearchCards(document).map { card ->
+        SearchCard(card.title.cleanTitle(), card.path, card.thumbnail)
     }
 
     override fun getChapterUrl(chapter: SChapter) = "$baseUrl${chapter.url}"
@@ -66,4 +83,46 @@ abstract class DragonTranslationOrg : Madara() {
                 dateUpload = parseChapterDate(chapterDto.ago)
             }
         }
+
+    private val preferences: SharedPreferences by getPreferencesLazy()
+
+    private fun String.cleanTitle(): String {
+        if (!preferences.getBoolean(CLEAN_ENABLED_PREF, true)) return this
+        val tags = preferences.getString(CLEAN_TAGS_PREF, DEFAULT_TAGS)
+            ?.split(",")
+            ?.map { Regex.escape(it.trim()) }
+            ?.filter { it.isNotEmpty() }
+            ?: return this
+
+        val cleaned = if (tags.isNotEmpty()) {
+            val pattern = Regex("""\s*[\(\[](${tags.joinToString("|")})[\)\]]\s*""", RegexOption.IGNORE_CASE)
+            this.replace(pattern, " ")
+        } else {
+            this
+        }
+
+        return cleaned.trim().trimEnd('.').trim()
+    }
+
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        SwitchPreferenceCompat(screen.context).apply {
+            key = CLEAN_ENABLED_PREF
+            title = "Limpiar etiquetas de los títulos"
+            summary = "Elimina textos entre paréntesis o corchetes y puntos finales"
+            setDefaultValue(true)
+        }.also(screen::addPreference)
+
+        EditTextPreference(screen.context).apply {
+            key = CLEAN_TAGS_PREF
+            title = "Etiquetas a eliminar"
+            summary = "Sepáralas por comas (ej. Sin Censura, historia corta)"
+            setDefaultValue(DEFAULT_TAGS)
+        }.also(screen::addPreference)
+    }
+
+    companion object {
+        private const val CLEAN_ENABLED_PREF = "clean_title_enabled"
+        private const val CLEAN_TAGS_PREF = "clean_title_tags"
+        private const val DEFAULT_TAGS = "Sin Censura, historia corta"
+    }
 }

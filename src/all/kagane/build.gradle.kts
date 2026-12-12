@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Kagane"
-    versionCode = 42
+    versionCode = 43
     contentWarning = ContentWarning.MIXED
 
     listOf("en", "es", "es-419").forEach {

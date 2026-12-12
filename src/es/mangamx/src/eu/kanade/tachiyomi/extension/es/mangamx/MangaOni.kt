@@ -315,6 +315,6 @@ abstract class MangaOni :
         private const val CLEAN_TAGS_PREF = "clean_title_tags"
         private const val FIX_LEET_PREF = "fix_leetspeak_enabled"
         private const val CASE_MODE_PREF = "title_case_mode"
-        private const val DEFAULT_TAGS = "Sin Censura, historia corta, Novela, Full Color"
+        private const val DEFAULT_TAGS = "Sin Censura, historia corta, Novela, Full Color, One Shot, A Color, Serie, Manga, WebComic, Cortos, Color, WEB, Serializacion, Fan Colored"
     }
 }

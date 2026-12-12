@@ -200,15 +200,22 @@ abstract class MangaOni :
         var result = this
 
         if (preferences.getBoolean(CLEAN_ENABLED_PREF, true)) {
-            val tags = preferences.getString(CLEAN_TAGS_PREF, DEFAULT_TAGS)
+            val tags = preferences.getString(
+                CLEAN_TAGS_PREF,
+                DEFAULT_TAGS,
+            )
                 ?.split(",")
                 ?.map { Regex.escape(it.trim()) }
                 ?.filter { it.isNotEmpty() }
                 .orEmpty()
 
             if (tags.isNotEmpty()) {
-                val pattern = Regex("""\s*[\(\[](${tags.joinToString("|")})[\)\]]\s*""", RegexOption.IGNORE_CASE)
-                result = result.replace(pattern, " ")
+                val joinedTags = tags.joinToString("|")
+                val bracketPattern = Regex("""\s*[\(\[]($joinedTags)[\)\]]\s*""", RegexOption.IGNORE_CASE)
+                val dashSuffixPattern = Regex("""\s*[-–—]\s*($joinedTags)\s*$""", RegexOption.IGNORE_CASE)
+                result = result
+                    .replace(bracketPattern, " ")
+                    .replace(dashSuffixPattern, "")
             }
             result = result.trim().trimEnd('.').trim()
         }

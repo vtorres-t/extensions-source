@@ -57,20 +57,16 @@ jobs:
             PATH_CONFIG=".github/.cleanpaths"
             IGNORE_CONFIG=".github/.cleanignore"
 
-            # Validaciones de seguridad
             if [ ! -f "$PATH_CONFIG" ] || [ ! -f "$IGNORE_CONFIG" ]; then
               echo "❌ ERROR: Faltan archivos de configuración ($PATH_CONFIG o $IGNORE_CONFIG). Abortando."
               exit 1
             fi
 
-            # Cargamos las rutas a limpiar y a ignorar omitiendo comentarios y líneas vacías
             mapfile -t TARGETS_TO_CLEAN < <(grep -v '^#' "$PATH_CONFIG" | grep -v '^$')
             mapfile -t ITEMS_TO_IGNORE < <(grep -v '^#' "$IGNORE_CONFIG" | grep -v '^$')
 
             for target in "${TARGETS_TO_CLEAN[@]}"; do
               if [ -e "$target" ]; then
-          
-                # Caso 1: El objetivo es un archivo directo
                 if [ -f "$target" ]; then
                   if ! grep -qxF "$target" "$IGNORE_CONFIG"; then
                     echo "🗑️ Eliminando archivo directo: $target"
@@ -78,22 +74,16 @@ jobs:
                   else
                     echo "✅ Archivo directo protegido por ignore: $target"
                   fi
-          
-                # Caso 2: El objetivo es una carpeta
                 elif [ -d "$target" ]; then
                   echo "Procesando carpeta objetivo: $target"
-          
-                  # Recorremos el árbol de subdirectorios al revés para borrar de forma segura
                   find "$target" -depth | while read -r item; do
                     if [ "$item" = "$target" ]; then
                       continue
                     fi
 
                     if [ -e "$item" ]; then
-                      # Comprobar si el item actual coincide exactamente o es subelemento de una ruta ignorada
                       should_ignore=false
                       for ignore_path in "${ITEMS_TO_IGNORE[@]}"; do
-                        # Si coincide exactamente o si el item empieza por la ruta de la carpeta ignorada seguida de /
                         if [ "$item" = "$ignore_path" ] || [[ "$item" == "$ignore_path"/* ]]; then
                           should_ignore=true
                           break
@@ -102,7 +92,6 @@ jobs:
 
                       if [ "$should_ignore" = false ]; then
                         if [ -d "$item" ]; then
-                          # Solo borramos directorios si quedaron vacíos
                           if [ -z "$(ls -A "$item" 2>/dev/null)" ]; then
                             echo "🗑️ Eliminando subcarpeta vacía: $item"
                             rmdir "$item"
@@ -117,27 +106,24 @@ jobs:
                     fi
                   done
 
-                  # Si la carpeta principal quedó vacía tras respetar los ignorados, se remueve
                   if [ -z "$(ls -A "$target" 2>/dev/null)" ]; then
                     echo "🗑️ Eliminando carpeta objetivo principal por quedar vacía: $target"
                     rmdir "$target"
                   fi
-
                 fi
               fi
             done
           }
           
           echo "Realizando fusión inicial..."
-          # Forzamos que intente el merge. Si hay conflictos, no detiene el script gracias al '|| true'
           git merge upstream/main --no-commit --no-ff || true
 
-          # Ejecutamos la limpieza PRIMERO. Esto borrará archivos conflictivos que no te interesan.
           advanced_clean_processor
 
-          # Verificamos si QUEDAN marcas de conflicto (<<<<<<<) en los archivos supervivientes
+          # Si hay conflictos en los archivos conservados, mostramos cuáles son y damos error (exit 1)
           if git grep -q '^<<<<<<<' ; then
-            echo "⚠️ Conflictos detectados en los archivos conservados. Abortando fusión."
+            echo "❌ ERROR: Conflictos detectados en los archivos conservados:"
+            git grep -l '^<<<<<<<'
             git merge --abort
             exit 1
           fi
@@ -151,5 +137,7 @@ jobs:
           
             echo "🚀 Sincronización exitosa. Lanzando CI..."
           
-            GH_TOKEN="${{ secrets.BUILD_PREVIEW_TOKEN }}" gh workflow run "build_push.yml"
+            GH_TOKEN="${{ secrets.BUILD_PREVIEW_TOKEN }}" gh workflow run "build_push.yml" \
+              --repo "$GITHUB_REPOSITORY" \
+              --ref main
           fi

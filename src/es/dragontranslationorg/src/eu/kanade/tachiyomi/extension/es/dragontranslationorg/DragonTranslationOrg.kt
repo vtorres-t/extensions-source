@@ -98,8 +98,12 @@ abstract class DragonTranslationOrg :
                 .orEmpty()
 
             if (tags.isNotEmpty()) {
-                val pattern = Regex("""\s*[\(\[](${tags.joinToString("|")})[\)\]]\s*""", RegexOption.IGNORE_CASE)
-                result = result.replace(pattern, " ")
+                val joinedTags = tags.joinToString("|")
+                val bracketPattern = Regex("""\s*[\(\[]($joinedTags)[\)\]]\s*""", RegexOption.IGNORE_CASE)
+                val dashSuffixPattern = Regex("""\s*[-–—]\s*($joinedTags)\s*$""", RegexOption.IGNORE_CASE)
+                result = result
+                    .replace(bracketPattern, " ")
+                    .replace(dashSuffixPattern, "")
             }
             result = result.trim().trimEnd('.').trim()
         }
@@ -172,7 +176,7 @@ abstract class DragonTranslationOrg :
             entries = arrayOf("Sin cambios", "Tipo Título (El Juego del Lobo)", "Tipo Oración (El juego del lobo)")
             entryValues = arrayOf("none", "title", "sentence")
             summary = "%s"
-            setDefaultValue("title")
+            setDefaultValue("sentence")
         }.also(screen::addPreference)
     }
 
@@ -181,6 +185,6 @@ abstract class DragonTranslationOrg :
         private const val CLEAN_TAGS_PREF = "clean_title_tags"
         private const val FIX_LEET_PREF = "fix_leetspeak_enabled"
         private const val CASE_MODE_PREF = "title_case_mode"
-        private const val DEFAULT_TAGS = "Sin Censura, historia corta"
+        private const val DEFAULT_TAGS = "Sin Censura, historia corta, honeytoons, "
     }
 }

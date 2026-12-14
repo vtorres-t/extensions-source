@@ -121,12 +121,12 @@ abstract class MHScans :
     }
 
     // paid chapters link to /auth/login without a chapter id until they're bought
-    private fun parseChapters(document: Document): List<SChapter> = document.select("a[href^=/leer/][data-chapter-num]").map { element ->
+    private fun parseChapters(doc: Document): List<SChapter> = doc.select("a[href^=/leer/][data-chapter-num]").mapNotNull { row ->
+        val slug = row.absUrl("href").toHttpUrl().pathSegments.getOrNull(1) ?: return@mapNotNull null
+        val label = row.selectFirst("[data-cl-title]")?.text()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         SChapter.create().apply {
-            url = element.absUrl("href").toHttpUrl().pathSegments[1]
-            name = element.selectFirst("[data-cl-title]")!!.text()
-            element.attr("data-chapter-num").toFloatOrNull()?.let { chapterNumber = it }
-            dateUpload = element.selectFirst("[data-cl-title] + div > span")?.text().parseRelativeDate()
+            url = slug
+            name = label
         }
     }
 

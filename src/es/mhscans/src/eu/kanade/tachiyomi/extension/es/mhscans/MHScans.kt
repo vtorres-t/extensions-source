@@ -91,14 +91,15 @@ abstract class MHScans :
     )
 
     private suspend fun fetchDetails(manga: SManga): SManga {
-        val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
+        val doc = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
         return SManga.create().apply {
             url = manga.url
-            title = document.selectFirst(".comic-hero h1")!!.text().cleanTitle()
-            thumbnailUrl = document.selectFirst(".comic-hero__cover img")?.absUrl("src")
-            description = document.selectFirst("#comic-description")?.text()
-            genres = document.select(".comic-chips li").map { it.text() }
-            status = when (document.selectFirst(".comic-meta__status")?.text()?.lowercase()) {
+            title = (doc.selectFirst(".comic-hero-v2__titlebar h1") ?: doc.selectFirst("h1"))
+                ?.text()?.cleanTitle() ?: manga.title
+            thumbnailUrl = doc.selectFirst(".comic-cover__img")?.absUrl("src")
+            description = doc.selectFirst("#comic-description")?.text()
+            genres = doc.select(".comic-chips li").map { it.text() }
+            status = when (doc.selectFirst(".comic-meta__status")?.text()?.lowercase()) {
                 "en emisión" -> SManga.Status.ONGOING
                 "completado" -> SManga.Status.COMPLETED
                 "en hiato" -> SManga.Status.ON_HIATUS

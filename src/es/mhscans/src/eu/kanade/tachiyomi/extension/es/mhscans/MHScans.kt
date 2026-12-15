@@ -42,7 +42,7 @@ abstract class MHScans :
     KeiSource(),
     ConfigurableSource {
 
-    override fun OkHttpClient.Builder.configureClient() = rateLimit(1, 3.seconds) {
+    override fun OkHttpClient.Builder.configureClient() = rateLimit(2, 3.seconds) {
         it.host == baseUrl.toHttpUrl().host && !it.encodedPath.startsWith("/uploads/")
     }
 

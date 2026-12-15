@@ -125,12 +125,11 @@ abstract class MHScans :
     private fun parseChapters(doc: Document): List<SChapter> = doc.select("a[href^=/leer/][data-chapter-num]").mapNotNull { row ->
         val slug = row.absUrl("href").toHttpUrl().pathSegments.getOrNull(1) ?: return@mapNotNull null
         val label = row.selectFirst("[data-cl-title]")?.text()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        val dateNode = row.selectFirst("div.flex-col > div > span:first-child")
-        val rawText = dateNode?.attr("title")?.takeIf { it.isNotBlank() } ?: dateNode?.text()
+        val rawDate = row.selectFirst("div.flex-col > div > span:first-child")?.text()
         SChapter.create().apply {
             url = slug
             name = label
-            dateUpload = rawText.parseChapterDate()
+            dateUpload = rawDate.parseChapterDate()
         }
     }
 

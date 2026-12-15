@@ -276,6 +276,7 @@ abstract class MHScans :
         startsWith("a") -> ChronoUnit.YEARS
         else -> ChronoUnit.SECONDS
     }
+
     companion object {
         private val RELATIVE_DATE = Regex("""hace\s+(\d+)\s+(\p{L}+)""")
         private val ABSOLUTE_DATE = Regex("""(\d{1,2})\s+(?:de\s+)?([a-z]+)\.?\s+(?:de\s+)?(\d{4})""")

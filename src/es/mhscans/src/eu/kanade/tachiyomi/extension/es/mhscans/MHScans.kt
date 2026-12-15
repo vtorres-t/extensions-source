@@ -125,19 +125,23 @@ abstract class MHScans :
     private fun parseChapters(doc: Document): List<SChapter> = doc.select("a[href^=/leer/][data-chapter-num]").mapNotNull { row ->
         val slug = row.absUrl("href").toHttpUrl().pathSegments.getOrNull(1) ?: return@mapNotNull null
         val label = row.selectFirst("[data-cl-title]")?.text()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        val dateEl = row.selectFirst("div.flex-col span:not([data-cl-title])")
-        val rawDate = dateEl?.attr("title")?.takeIf { it.isNotBlank() } ?: dateEl?.text()
+        val dateNode = row.selectFirst("div.flex-col > div > span:first-child")
+        val rawText = dateNode?.attr("title")?.takeIf { it.isNotBlank() } ?: dateNode?.text()
         SChapter.create().apply {
             url = slug
             name = label
-            dateUpload = rawDate.parseChapterDate()
+            dateUpload = rawText.parseChapterDate()
         }
     }
 
     private fun String?.parseChapterDate(): Long {
         val clean = this?.lowercase()?.trim() ?: return 0L
+        MONTH_FIRST_DATE.find(clean)?.destructured?.let { (month, day, year) ->
+            val m = MONTH_NAMES[month.take(3)] ?: return 0L
+            return LocalDate.of(year.toInt(), m, day.toInt()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
         ABSOLUTE_DATE.find(clean)?.destructured?.let { (day, month, year) ->
-            val m = SPANISH_MONTHS[month.take(3)] ?: return 0L
+            val m = MONTH_NAMES[month.take(3)] ?: return 0L
             return LocalDate.of(year.toInt(), m, day.toInt()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }
         val (qty, unit) = RELATIVE_DATE.find(clean)?.destructured ?: return 0L
@@ -276,10 +280,11 @@ abstract class MHScans :
     companion object {
         private val RELATIVE_DATE = Regex("""hace\s+(\d+)\s+(\p{L}+)""")
         private val ABSOLUTE_DATE = Regex("""(\d{1,2})\s+(?:de\s+)?([a-z]+)\.?\s+(?:de\s+)?(\d{4})""")
-        private val SPANISH_MONTHS = mapOf(
-            "ene" to 1, "feb" to 2, "mar" to 3, "abr" to 4,
-            "may" to 5, "jun" to 6, "jul" to 7, "ago" to 8,
-            "sep" to 9, "oct" to 10, "nov" to 11, "dic" to 12,
+        private val MONTH_FIRST_DATE = Regex("""([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})""")
+        private val MONTH_NAMES = mapOf(
+            "ene" to 1, "jan" to 1, "feb" to 2, "mar" to 3, "abr" to 4, "apr" to 4,
+            "may" to 5, "jun" to 6, "jul" to 7, "ago" to 8, "aug" to 8,
+            "sep" to 9, "oct" to 10, "nov" to 11, "dic" to 12, "dec" to 12,
         )
 
         private const val CLEAN_ENABLED_PREF = "clean_title_enabled"

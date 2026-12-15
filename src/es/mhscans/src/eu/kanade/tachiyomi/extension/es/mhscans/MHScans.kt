@@ -30,10 +30,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.jsoup.nodes.Document
-import java.time.LocalDate
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
-import java.time.temporal.ChronoUnit
+import java.time.Instant
 import java.util.Locale
 import kotlin.time.Duration.Companion.seconds
 
@@ -125,12 +122,11 @@ abstract class MHScans :
     private fun parseChapters(doc: Document): List<SChapter> = doc.select("a[href^=/leer/][data-chapter-num]").mapNotNull { row ->
         val slug = row.absUrl("href").toHttpUrl().pathSegments.getOrNull(1) ?: return@mapNotNull null
         val label = row.selectFirst("[data-cl-title]")?.text()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        val dateEl = row.selectFirst("time, [data-cl-date], span:not([data-cl-title]):not(:contains(GRATIS))")
-        val rawDate = dateEl?.attr("title")?.takeIf { it.isNotBlank() } ?: dateEl?.text()
+        val isoDate = row.selectFirst("time[datetime]")?.attr("datetime")
         SChapter.create().apply {
             url = slug
             name = label
-            dateUpload = rawDate.parseChapterDate()
+            dateUpload = isoDate.parseChapterDate()
         }
     }
 
@@ -157,35 +153,9 @@ abstract class MHScans :
         },
     )
 
-    private fun String?.parseChapterDate(): Long {
-        if (this.isNullOrBlank()) return 0L
-        val text = this.lowercase().trim()
-
-        ABSOLUTE_DATE.find(text)?.destructured?.let { (dayStr, monthStr, yearStr) ->
-            val month = SPANISH_MONTHS[monthStr.take(3)] ?: return 0L
-            return runCatching {
-                LocalDate.of(yearStr.toInt(), month, dayStr.toInt())
-                    .atStartOfDay(ZoneOffset.UTC)
-                    .toInstant()
-                    .toEpochMilli()
-            }.getOrDefault(0L)
-        }
-
-        RELATIVE_DATE.find(text)?.destructured?.let { (amount, unit) ->
-            val chronoUnit = when {
-                unit.startsWith("min") -> ChronoUnit.MINUTES
-                unit.startsWith("h") -> ChronoUnit.HOURS
-                unit.startsWith("d") -> ChronoUnit.DAYS
-                unit.startsWith("sem") -> ChronoUnit.WEEKS
-                unit.startsWith("mes") -> ChronoUnit.MONTHS
-                unit.startsWith("a") -> ChronoUnit.YEARS
-                else -> return 0L
-            }
-            return ZonedDateTime.now().minus(amount.toLong(), chronoUnit).toInstant().toEpochMilli()
-        }
-
-        return 0L
-    }
+    private fun String?.parseChapterDate(): Long = runCatching {
+        if (this.isNullOrBlank()) 0L else Instant.parse(this.trim()).toEpochMilli()
+    }.getOrDefault(0L)
 
     private val preferences: SharedPreferences by getPreferencesLazy()
 
@@ -285,14 +255,6 @@ abstract class MHScans :
     }
 
     companion object {
-        private val RELATIVE_DATE = Regex("""hace (\d+) (\p{L}+)""")
-        private val ABSOLUTE_DATE = Regex("""(\d{1,2})\s+([a-z]{3})\.?\s+(\d{4})""")
-        private val SPANISH_MONTHS = mapOf(
-            "ene" to 1, "feb" to 2, "mar" to 3, "abr" to 4,
-            "may" to 5, "jun" to 6, "jul" to 7, "ago" to 8,
-            "sep" to 9, "oct" to 10, "nov" to 11, "dic" to 12,
-        )
-
         private const val CLEAN_ENABLED_PREF = "clean_title_enabled"
         private const val CLEAN_TAGS_PREF = "clean_title_tags"
         private const val FIX_LEET_PREF = "fix_leetspeak_enabled"

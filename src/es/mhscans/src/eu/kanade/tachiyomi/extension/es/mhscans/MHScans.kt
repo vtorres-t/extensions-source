@@ -30,7 +30,6 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.jsoup.nodes.Document
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -167,10 +166,6 @@ abstract class MHScans :
             data?.parseAs<List<String>>()?.let { add(GenreFilter(it)) }
         },
     )
-
-    private fun String?.parseChapterDate(): Long = runCatching {
-        if (this.isNullOrBlank()) 0L else Instant.parse(this.trim()).toEpochMilli()
-    }.getOrDefault(0L)
 
     private val preferences: SharedPreferences by getPreferencesLazy()
 

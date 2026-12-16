@@ -164,7 +164,8 @@ class BookmarksMetaDto(
 
 private fun String?.resolveCover(host: String): String? = when {
     isNullOrBlank() -> null
-    startsWith("http") -> this
+    startsWith("http://") || startsWith("https://") -> this
+    startsWith("//") -> "https:$this"
     startsWith("/") -> "$host$this"
     else -> "$host/$this"
 }

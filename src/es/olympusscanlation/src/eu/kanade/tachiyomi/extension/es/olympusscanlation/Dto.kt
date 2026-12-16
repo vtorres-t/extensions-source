@@ -47,13 +47,13 @@ class MangaDto(
     private val status: MangaStatusDto? = null,
     private val genres: List<FilterDto>? = null,
 ) {
-    fun toSManga() = SManga.create().apply {
+    fun toSManga(host: String) = SManga.create().apply {
         title = name
         url = id.toString()
-        thumbnailUrl = cover
+        thumbnailUrl = cover.resolveCover(host)
     }
 
-    fun toSMangaDetails() = toSManga().apply {
+    fun toSMangaDetails(host: String) = toSManga(host).apply {
         description = summary
         status = parseStatus()
         genres = this@MangaDto.genres?.map { it.name.trim() }.orEmpty()
@@ -88,10 +88,10 @@ class LatestMangaDto(
     private val cover: String? = null,
     val type: String? = null,
 ) {
-    fun toSManga() = SManga.create().apply {
+    fun toSManga(host: String) = SManga.create().apply {
         title = name
         url = id.toString()
-        thumbnailUrl = cover
+        thumbnailUrl = cover.resolveCover(host)
     }
 }
 
@@ -160,4 +160,11 @@ class BookmarksMetaDto(
     @SerialName("last_page") private val lastPage: Int,
 ) {
     fun hasNextPage() = currentPage < lastPage
+}
+
+private fun String?.resolveCover(host: String): String? = when {
+    isNullOrBlank() -> null
+    startsWith("http") -> this
+    startsWith("/") -> "$host$this"
+    else -> "$host/$this"
 }

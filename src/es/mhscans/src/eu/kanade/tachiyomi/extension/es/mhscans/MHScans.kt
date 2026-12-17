@@ -102,7 +102,7 @@ abstract class MHScans :
         }
         return SManga(
             url = manga.url,
-            title = (doc.selectFirst(".comic-hero-v2__titlebar h1") ?: doc.selectFirst("h1"))
+            title = (document.selectFirst(".comic-hero-v2__titlebar h1") ?: document.selectFirst("h1"))
                 ?.text()?.cleanTitle() ?: manga.title,
             thumbnailUrl = document.selectFirst(".comic-hero-v2__left img.comic-cover__img")?.absUrl("src"),
             author = credits["autor"],

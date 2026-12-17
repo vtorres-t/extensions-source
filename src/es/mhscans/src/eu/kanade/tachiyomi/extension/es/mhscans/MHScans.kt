@@ -93,22 +93,34 @@ abstract class MHScans :
     )
 
     private suspend fun fetchDetails(manga: SManga): SManga {
-        val doc = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
-        return SManga.create().apply {
-            url = manga.url
+        val document = client.get(getMangaUrl(manga), Fetch.DOCUMENT).asJsoup()
+        val credits = mutableMapOf<String, String>()
+        document.select(".comic-credit-box").forEach { box ->
+            val label = box.selectFirst(".comic-credit-box__label")?.text().orEmpty().lowercase()
+            val value = box.selectFirst(".comic-credit-box__val")?.text().orEmpty()
+            if (value.isNotBlank() && value != "—") credits.putIfAbsent(label, value)
+        }
+        return SManga(
+            url = manga.url,
             title = (doc.selectFirst(".comic-hero-v2__titlebar h1") ?: doc.selectFirst("h1"))
-                ?.text()?.cleanTitle() ?: manga.title
-            thumbnailUrl = doc.selectFirst(".comic-cover__img")?.absUrl("src")
-            description = doc.selectFirst("#comic-description")?.text()
-            genres = doc.select(".comic-chips li").map { it.text() }
-            status = when (doc.selectFirst(".comic-meta__status")?.text()?.lowercase()) {
+                ?.text()?.cleanTitle() ?: manga.title,
+            thumbnailUrl = document.selectFirst(".comic-hero-v2__left img.comic-cover__img")?.absUrl("src"),
+            author = credits["autor"],
+            artist = credits["artista"],
+            description = document.selectFirst("#comic-description")?.text(),
+            genres = document.select(".comic-chip-row-box--genres .comic-chip, .comic-chip-row-box--tags .comic-chip")
+                .map { it.text() }
+                .filter(String::isNotBlank)
+                .distinct(),
+            status = when (document.selectFirst(".comic-meta__status")?.text()?.lowercase()) {
                 "en emisión" -> SManga.Status.ONGOING
                 "completado" -> SManga.Status.COMPLETED
                 "en hiato" -> SManga.Status.ON_HIATUS
                 "cancelado", "cancelled" -> SManga.Status.CANCELLED
                 else -> SManga.Status.UNKNOWN
-            }
-        }
+            },
+            initialized = true,
+        )
     }
 
     private suspend fun fetchChapters(manga: SManga): List<SChapter> = coroutineScope {
@@ -122,15 +134,14 @@ abstract class MHScans :
         }.awaitAll().flatten()
     }
 
-    private fun parseChapters(doc: Document): List<SChapter> = doc.select("a[href^=/leer/][data-chapter-num]").mapNotNull { row ->
-        val slug = row.absUrl("href").toHttpUrl().pathSegments.getOrNull(1) ?: return@mapNotNull null
-        val label = row.selectFirst("[data-cl-title]")?.text()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-        val rawDate = row.selectFirst("div.flex-col > div > span:first-child")?.text()
-        SChapter.create().apply {
-            url = slug
-            name = label
-            dateUpload = rawDate.parseChapterDate()
-        }
+    // paid chapters link to /auth/login without a chapter id until they're bought
+    private fun parseChapters(document: Document): List<SChapter> = document.select("a[href^=/leer/][data-chapter-num]").map { element ->
+        SChapter(
+            url = element.absUrl("href").toHttpUrl().pathSegments[1],
+            name = element.attr("data-chapter-label"),
+            chapterNumber = element.attr("data-chapter-num").toFloatOrNull() ?: -1f,
+            dateUpload = element.selectFirst("[data-cl-title] + div > span")?.text().parseChapterDate(),
+        )
     }
 
     private fun String?.parseChapterDate(): Long {

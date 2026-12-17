@@ -5,6 +5,7 @@ import keiyoushi.source.model.SManga
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlin.time.Instant
 
 @Serializable
@@ -47,17 +48,20 @@ class MangaDto(
     private val status: MangaStatusDto? = null,
     private val genres: List<FilterDto>? = null,
 ) {
-    fun toSManga(host: String) = SManga.create().apply {
-        title = name
-        url = id.toString()
-        thumbnailUrl = cover.resolveCover(host)
-    }
+    fun toSManga(baseUrl: String) = SManga(
+        url = id.toString(),
+        title = name,
+        thumbnailUrl = cover?.let { baseUrl.toHttpUrl().resolve(it)?.toString() },
+    )
 
-    fun toSMangaDetails(host: String) = toSManga(host).apply {
-        description = summary
-        status = parseStatus()
-        genres = this@MangaDto.genres?.map { it.name.trim() }.orEmpty()
-    }
+    fun toSMangaDetails(baseUrl: String) = SManga(
+        url = id.toString(),
+        title = name,
+        thumbnailUrl = cover?.let { baseUrl.toHttpUrl().resolve(it)?.toString() },
+        description = summary,
+        genres = genres?.map { it.name.trim() }.orEmpty(),
+        status = parseStatus(),
+    )
 
     private fun parseStatus(): SManga.Status {
         val status = this.status ?: return SManga.Status.UNKNOWN
@@ -88,11 +92,11 @@ class LatestMangaDto(
     private val cover: String? = null,
     val type: String? = null,
 ) {
-    fun toSManga(host: String) = SManga.create().apply {
-        title = name
-        url = id.toString()
-        thumbnailUrl = cover.resolveCover(host)
-    }
+    fun toSManga(baseUrl: String) = SManga(
+        url = id.toString(),
+        title = name,
+        thumbnailUrl = cover?.let { baseUrl.toHttpUrl().resolve(it)?.toString() },
+    )
 }
 
 @Serializable
@@ -101,10 +105,7 @@ class MangaDetailDto(
 )
 
 @Serializable
-class PayloadChapterDto(
-    var data: ArrayList<ChapterDto>,
-    val meta: MetaDto,
-)
+class PayloadChapterDto(var data: List<ChapterDto>, val meta: MetaDto)
 
 @Serializable
 class ChapterDto(
@@ -160,12 +161,4 @@ class BookmarksMetaDto(
     @SerialName("last_page") private val lastPage: Int,
 ) {
     fun hasNextPage() = currentPage < lastPage
-}
-
-private fun String?.resolveCover(host: String): String? = when {
-    isNullOrBlank() -> null
-    startsWith("http://") || startsWith("https://") -> this
-    startsWith("//") -> "https:$this"
-    startsWith("/") -> "$host$this"
-    else -> "$host/$this"
 }

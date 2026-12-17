@@ -22,6 +22,7 @@ src/zh
 .github/workflows/codeberg_mirror.yml
 .github/workflows/build_pull_request.yml
 .github/workflows/issue_moderator.yml
+.github/workflows/docs.yml
 .github/pull_request_template.md
 .github/renovate.json
 

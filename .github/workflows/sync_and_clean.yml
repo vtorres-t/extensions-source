@@ -2,8 +2,7 @@ name: Sync and Clean Fork
 
 on:
   schedule:
-    # Se ejecuta a las 00:00, 08:00, 12:00, 15:00 y 18:00 UTC
-    - cron: '0 0,8,12,15,18 * * *'
+    - cron: '0 0,7,11,14,17 * * *'
   workflow_dispatch:
 
 jobs:

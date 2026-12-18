@@ -71,8 +71,12 @@ abstract class MangaCrab :
     }
 
     private fun apiHeaders(mvClient: String): Headers = headersBuilder()
-        .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
+        .set(mvClient.substringBefore(':').trim(), mvClient.substringAfter(':').trim())
+        .set("Accept", "application/json, text/plain, */*")
+        .set("Referer", "$baseUrl/")
+        .set("Origin", baseUrl)
         .build()
+
 
     private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {
         preferences.getString(PREF_MV_CLIENT, null)?.takeIf { it != stale }?.let { return it }

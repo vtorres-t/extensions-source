@@ -50,7 +50,7 @@ abstract class MangaCrab :
 
     private suspend fun apiGet(url: HttpUrl): Response {
         val mvClient = preferences.getString(PREF_MV_CLIENT, null) ?: fetchMvClient(null)
-        return try {
+        var response = try {
             client.get(url, apiHeaders(mvClient), Fetch.XHR)
         } catch (e: HttpException) {
             if (e.code != 403 || mvClient == scannedMvClient) throw e
@@ -58,6 +58,16 @@ abstract class MangaCrab :
             if (freshMvClient == mvClient) throw e
             client.get(url, apiHeaders(freshMvClient), Fetch.XHR)
         }
+
+        val contentType = response.header("Content-Type").orEmpty()
+        if (contentType.contains("text/html", ignoreCase = true) || response.peekBody(16).string().trimStart().startsWith("<")) {
+            response.close()
+            client.get(baseUrl, Fetch.DOCUMENT).close()
+            val currentMvClient = fetchMvClient(mvClient)
+            response = client.get(url, apiHeaders(currentMvClient), Fetch.XHR)
+        }
+
+        return response
     }
 
     private fun apiHeaders(mvClient: String): Headers = headersBuilder()

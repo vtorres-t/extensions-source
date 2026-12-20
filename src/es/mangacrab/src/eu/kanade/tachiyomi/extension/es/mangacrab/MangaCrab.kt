@@ -16,7 +16,6 @@ import keiyoushi.source.model.Page
 import keiyoushi.source.model.SChapter
 import keiyoushi.source.model.SManga
 import keiyoushi.source.model.SMangaUpdate
-import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.long
@@ -24,11 +23,13 @@ import keiyoushi.utils.parseAs
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
+import okhttp3.CacheControl
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
+import org.jsoup.Jsoup
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -46,28 +47,28 @@ abstract class MangaCrab :
     private val mvClientMutex = Mutex()
 
     @Volatile
-    private var scannedMvClient: String? = null
+    private var liveHeader: String? = null
 
     private suspend fun apiGet(url: HttpUrl): Response {
-        val mvClient = preferences.getString(PREF_MV_CLIENT, null) ?: fetchMvClient(null)
-        var response = try {
-            client.get(url, apiHeaders(mvClient), Fetch.XHR)
+        val token = liveHeader ?: getHeader(null)
+        var res = try {
+            client.get(url, apiHeaders(token), Fetch.XHR)
         } catch (e: HttpException) {
-            if (e.code != 403 || mvClient == scannedMvClient) throw e
-            val freshMvClient = fetchMvClient(mvClient)
-            if (freshMvClient == mvClient) throw e
-            client.get(url, apiHeaders(freshMvClient), Fetch.XHR)
+            if (e.code != 403) throw e
+            val next = getHeader(token)
+            if (next == token) throw e
+            client.get(url, apiHeaders(next), Fetch.XHR)
         }
 
-        val contentType = response.header("Content-Type").orEmpty()
-        if (contentType.contains("text/html", ignoreCase = true) || response.peekBody(16).string().trimStart().startsWith("<")) {
-            response.close()
-            client.get(baseUrl, Fetch.DOCUMENT).close()
-            val currentMvClient = fetchMvClient(mvClient)
-            response = client.get(url, apiHeaders(currentMvClient), Fetch.XHR)
+        val contentType = res.header("Content-Type").orEmpty()
+        if (contentType.contains("text/html", ignoreCase = true) || res.peekBody(16).string().trimStart().startsWith("<")) {
+            res.close()
+            requestNoCache(baseUrl).close()
+            val refreshed = getHeader(token)
+            res = client.get(url, apiHeaders(refreshed), Fetch.XHR)
         }
 
-        return response
+        return res
     }
 
     private fun apiHeaders(mvClient: String): Headers = headersBuilder()
@@ -77,18 +78,27 @@ abstract class MangaCrab :
         .set("Origin", baseUrl)
         .build()
 
-    private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {
-        preferences.getString(PREF_MV_CLIENT, null)?.takeIf { it != stale }?.let { return it }
-        val mvClient = client.get(baseUrl, Fetch.DOCUMENT).asJsoup()
-            .select("link[rel=modulepreload]")
-            .firstNotNullOfOrNull { chunk ->
-                val script = client.get(chunk.absUrl("href"), Fetch.SCRIPT).body.string()
-                MV_CLIENT_REGEX.find(script)?.let { "${it.groupValues[1]}:${it.groupValues[2]}" }
-            }
-            ?: throw Exception("No se encontró el cliente de la API")
-        scannedMvClient = mvClient
-        preferences.edit().putString(PREF_MV_CLIENT, mvClient).apply()
-        mvClient
+    private fun requestNoCache(targetUrl: String): Response {
+        val req = Request.Builder()
+            .url(targetUrl)
+            .headers(headers)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .build()
+        return client.newCall(req).execute()
+    }
+
+    private suspend fun getHeader(old: String?): String = mvClientMutex.withLock {
+        liveHeader?.takeIf { it != old }?.let { return it }
+        val html = requestNoCache(baseUrl).use { it.body.string() }
+        val doc = Jsoup.parse(html, baseUrl)
+        val found = doc.select("link[rel=modulepreload], script[src]").firstNotNullOfOrNull { el ->
+            val src = el.absUrl(if (el.tagName() == "link") "href" else "src")
+            if (!src.contains("/_nuxt/")) return@firstNotNullOfOrNull null
+            val body = requestNoCache(src).use { it.body.string() }
+            REGEX_DYNAMIC.find(body)?.let { "${it.groupValues[1]}:${it.groupValues[2]}" }
+        } ?: throw Exception("No se encontró el cliente de la API")
+        liveHeader = found
+        return found
     }
 
     override suspend fun getPopularMangaList(page: Int): MangasPage = getMangas(page, feed = "discover")
@@ -340,8 +350,7 @@ abstract class MangaCrab :
     private companion object {
         const val PER_PAGE = 24
         const val CHAPTERS_PER_PAGE = 5000
-        const val PREF_MV_CLIENT = "pref_mv_header"
-        val MV_CLIENT_REGEX = Regex("""return\s*\{\s*["'`]([A-Za-z0-9-]+)["'`]\s*:\s*[`"']([A-Za-z0-9_-]+)[`"']\s*\}\s*\}\s*function""")
+        val REGEX_DYNAMIC = Regex("""["'`]([a-z0-9]{8,14}-[a-z]{3,6})["'`]\s*:\s*["'`]([A-Za-z0-9_-]{12,20})["'`]""")
         const val PREF_SHOW_LOCKED = "pref_show_locked"
         val UNLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ROOT)
 

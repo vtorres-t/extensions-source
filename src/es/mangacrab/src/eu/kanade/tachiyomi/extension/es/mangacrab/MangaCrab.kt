@@ -46,17 +46,19 @@ abstract class MangaCrab :
 
     private val mvClientMutex = Mutex()
 
-    @Volatile
-    private var liveHeader: String? = null
+    @Volatile private var liveHeader: String? = null
 
+    @Volatile private var activeToken: String? = null
+
+    @Volatile private var tokenExpiryMs: Long = 0L
     private suspend fun apiGet(url: HttpUrl): Response {
-        val token = liveHeader ?: getHeader(null)
+        val session = fetchSessionToken(false)
         var res = try {
-            client.get(url, apiHeaders(token), Fetch.XHR)
+            client.get(url, apiHeaders(session), Fetch.XHR)
         } catch (e: HttpException) {
             if (e.code != 403) throw e
-            val next = getHeader(token)
-            if (next == token) throw e
+            val next = fetchSessionToken(true)
+            if (next == session) throw e
             client.get(url, apiHeaders(next), Fetch.XHR)
         }
 
@@ -64,15 +66,16 @@ abstract class MangaCrab :
         if (contentType.contains("text/html", ignoreCase = true) || res.peekBody(16).string().trimStart().startsWith("<")) {
             res.close()
             requestNoCache(baseUrl).close()
-            val refreshed = getHeader(token)
+            val refreshed = fetchSessionToken(true)
             res = client.get(url, apiHeaders(refreshed), Fetch.XHR)
         }
 
         return res
     }
 
-    private fun apiHeaders(mvClient: String): Headers = headersBuilder()
-        .set(mvClient.substringBefore(':').trim(), mvClient.substringAfter(':').trim())
+    private fun apiHeaders(auth: Pair<String, String>): Headers = headersBuilder()
+        .set(auth.first.substringBefore(':').trim(), auth.first.substringAfter(':').trim())
+        .set("x-mv-token", auth.second)
         .set("Accept", "application/json, text/plain, */*")
         .set("Referer", "$baseUrl/")
         .set("Origin", baseUrl)
@@ -87,18 +90,36 @@ abstract class MangaCrab :
         return client.newCall(req).execute()
     }
 
-    private suspend fun getHeader(old: String?): String = mvClientMutex.withLock {
-        liveHeader?.takeIf { it != old }?.let { return it }
+    private fun scanJsHeader(): String {
         val html = requestNoCache(baseUrl).use { it.body.string() }
         val doc = Jsoup.parse(html, baseUrl)
-        val found = doc.select("link[rel=modulepreload], script[src]").firstNotNullOfOrNull { el ->
+        return doc.select("link[rel=modulepreload], script[src]").firstNotNullOfOrNull { el ->
             val src = el.absUrl(if (el.tagName() == "link") "href" else "src")
             if (!src.contains("/_nuxt/")) return@firstNotNullOfOrNull null
             val body = requestNoCache(src).use { it.body.string() }
             REGEX_DYNAMIC.find(body)?.let { "${it.groupValues[1]}:${it.groupValues[2]}" }
         } ?: throw Exception("No se encontró el cliente de la API")
-        liveHeader = found
-        return found
+    }
+
+    private suspend fun fetchSessionToken(forceRefresh: Boolean = false): Pair<String, String> = mvClientMutex.withLock {
+        if (forceRefresh) {
+            liveHeader = null
+            activeToken = null
+        }
+        val baseHdr = liveHeader ?: scanJsHeader().also { liveHeader = it }
+        if (!forceRefresh && activeToken != null && System.currentTimeMillis() < tokenExpiryMs) {
+            return baseHdr to activeToken!!
+        }
+        val reqHeaders = headersBuilder()
+            .set(baseHdr.substringBefore(':').trim(), baseHdr.substringAfter(':').trim())
+            .set("Accept", "application/json, text/plain, */*")
+            .set("Referer", "$baseUrl/")
+            .set("Origin", baseUrl)
+            .build()
+        val tokenRes = client.get("$apiUrl/token".toHttpUrl(), reqHeaders, Fetch.XHR).parseAs<TokenDto>()
+        activeToken = tokenRes.token
+        tokenExpiryMs = System.currentTimeMillis() + (tokenRes.expires_in * 500L)
+        return baseHdr to tokenRes.token
     }
 
     override suspend fun getPopularMangaList(page: Int): MangasPage = getMangas(page, feed = "discover")

@@ -126,4 +126,10 @@ class GenreOptionDto(
     val slug: String,
 )
 
+@kotlinx.serialization.Serializable
+class TokenDto(
+    val token: String,
+    val expires_in: Long = 3600,
+)
+
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)

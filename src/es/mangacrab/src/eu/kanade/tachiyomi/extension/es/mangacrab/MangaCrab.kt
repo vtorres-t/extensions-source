@@ -1,5 +1,13 @@
 package eu.kanade.tachiyomi.extension.es.mangacrab
 
+import android.annotation.SuppressLint
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceScreen
@@ -20,20 +28,24 @@ import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.long
 import keiyoushi.utils.parseAs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
-import okhttp3.CacheControl
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
-import org.jsoup.Jsoup
+import uy.kohesive.injekt.injectLazy
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.coroutines.resume
 
 @Source
 abstract class MangaCrab :
@@ -42,31 +54,33 @@ abstract class MangaCrab :
 
     private val preferences by getPreferencesLazy()
 
+    private val context: Application by injectLazy()
+
     private val apiUrl get() = "$baseUrl/api/mv"
 
     private val mvClientMutex = Mutex()
 
-    @Volatile private var liveHeader: String? = null
+    @Volatile
+    private var sessionAuth: Pair<String, String>? = null
 
-    @Volatile private var activeToken: String? = null
+    @Volatile
+    private var tokenExpiryMs: Long = 0L
 
-    @Volatile private var tokenExpiryMs: Long = 0L
     private suspend fun apiGet(url: HttpUrl): Response {
-        val session = fetchSessionToken(false)
+        val auth = resolveViaWebView(false)
         var res = try {
-            client.get(url, apiHeaders(session), Fetch.XHR)
+            client.get(url, apiHeaders(auth), Fetch.XHR)
         } catch (e: HttpException) {
             if (e.code != 403) throw e
-            val next = fetchSessionToken(true)
-            if (next == session) throw e
+            val next = resolveViaWebView(true)
+            if (next == auth) throw e
             client.get(url, apiHeaders(next), Fetch.XHR)
         }
 
         val contentType = res.header("Content-Type").orEmpty()
         if (contentType.contains("text/html", ignoreCase = true) || res.peekBody(16).string().trimStart().startsWith("<")) {
             res.close()
-            requestNoCache(baseUrl).close()
-            val refreshed = fetchSessionToken(true)
+            val refreshed = resolveViaWebView(true)
             res = client.get(url, apiHeaders(refreshed), Fetch.XHR)
         }
 
@@ -81,45 +95,93 @@ abstract class MangaCrab :
         .set("Origin", baseUrl)
         .build()
 
-    private fun requestNoCache(targetUrl: String): Response {
-        val req = Request.Builder()
-            .url(targetUrl)
-            .headers(headers)
-            .cacheControl(CacheControl.FORCE_NETWORK)
-            .build()
-        return client.newCall(req).execute()
-    }
-
-    private fun scanJsHeader(): String {
-        val html = requestNoCache(baseUrl).use { it.body.string() }
-        val doc = Jsoup.parse(html, baseUrl)
-        return doc.select("link[rel=modulepreload], script[src]").firstNotNullOfOrNull { el ->
-            val src = el.absUrl(if (el.tagName() == "link") "href" else "src")
-            if (!src.contains("/_nuxt/")) return@firstNotNullOfOrNull null
-            val body = requestNoCache(src).use { it.body.string() }
-            REGEX_DYNAMIC.find(body)?.let { "${it.groupValues[1]}:${it.groupValues[2]}" }
-        } ?: throw Exception("No se encontró el cliente de la API")
-    }
-
-    private suspend fun fetchSessionToken(forceRefresh: Boolean = false): Pair<String, String> = mvClientMutex.withLock {
-        if (forceRefresh) {
-            liveHeader = null
-            activeToken = null
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun resolveViaWebView(forceRefresh: Boolean = false): Pair<String, String> = mvClientMutex.withLock {
+        if (!forceRefresh && sessionAuth != null && System.currentTimeMillis() < tokenExpiryMs) {
+            return sessionAuth!!
         }
-        val baseHdr = liveHeader ?: scanJsHeader().also { liveHeader = it }
-        if (!forceRefresh && activeToken != null && System.currentTimeMillis() < tokenExpiryMs) {
-            return baseHdr to activeToken!!
-        }
-        val reqHeaders = headersBuilder()
-            .set(baseHdr.substringBefore(':').trim(), baseHdr.substringAfter(':').trim())
-            .set("Accept", "application/json, text/plain, */*")
-            .set("Referer", "$baseUrl/")
-            .set("Origin", baseUrl)
-            .build()
-        val tokenRes = client.get("$apiUrl/token".toHttpUrl(), reqHeaders, Fetch.XHR).parseAs<TokenDto>()
-        activeToken = tokenRes.token
-        tokenExpiryMs = System.currentTimeMillis() + (tokenRes.expires_in * 500L)
-        return baseHdr to tokenRes.token
+
+        val captured = withTimeoutOrNull(25_000L) {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine<Pair<String, String>?> { cont ->
+                    val webView = WebView(context)
+                    var finished = false
+
+                    fun finish(result: Pair<String, String>?) {
+                        if (finished) return
+                        finished = true
+                        webView.stopLoading()
+                        webView.destroy()
+                        if (cont.isActive) cont.resume(result)
+                    }
+
+                    webView.settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        userAgentString = headers["User-Agent"]
+                    }
+
+                    webView.addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun onHeadersCaptured(dynKey: String, dynVal: String, mvToken: String) {
+                                Handler(Looper.getMainLooper()).post {
+                                    finish("$dynKey:$dynVal" to mvToken)
+                                }
+                            }
+                        },
+                        "AndroidBridge",
+                    )
+
+                    val hookScript = """
+                        (function() {
+                            const origFetch = window.fetch;
+                            window.fetch = async function(input, init) {
+                                try {
+                                    const url = typeof input === 'string' ? input : (input && input.url) || '';
+                                    const hdrs = (init && init.headers) || (input && input.headers);
+                                    if (url.includes('/api/mv/') && hdrs) {
+                                        const entries = hdrs instanceof Headers ? Array.from(hdrs.entries()) : Object.entries(hdrs);
+                                        let dynK = '', dynV = '', tok = '';
+                                        for (const [k, v] of entries) {
+                                            const lk = k.toLowerCase();
+                                            if (lk === 'x-mv-token') tok = v;
+                                            else if (/^[a-z0-9]{8,14}-[a-z]{3,6}$/.test(lk)) { dynK = lk; dynV = v; }
+                                        }
+                                        if (dynK && dynV && tok && window.AndroidBridge) {
+                                            window.AndroidBridge.onHeadersCaptured(dynK, dynV, tok);
+                                        }
+                                    }
+                                } catch (e) {}
+                                return origFetch.apply(this, arguments);
+                            };
+                        })();
+                    """.trimIndent()
+
+                    webView.webViewClient = object : WebViewClient() {
+                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                            view?.evaluateJavascript(hookScript, null)
+                        }
+                    }
+
+                    cont.invokeOnCancellation {
+                        Handler(Looper.getMainLooper()).post {
+                            if (!finished) {
+                                finished = true
+                                webView.stopLoading()
+                                webView.destroy()
+                            }
+                        }
+                    }
+
+                    webView.loadUrl(baseUrl, headers.toMap())
+                }
+            }
+        } ?: throw Exception("No se pudo obtener el token de sesión (Turnstile / WebView timeout)")
+
+        sessionAuth = captured
+        tokenExpiryMs = System.currentTimeMillis() + 30 * 60 * 1000L
+        return captured
     }
 
     override suspend fun getPopularMangaList(page: Int): MangasPage = getMangas(page, feed = "discover")
@@ -371,7 +433,6 @@ abstract class MangaCrab :
     private companion object {
         const val PER_PAGE = 24
         const val CHAPTERS_PER_PAGE = 5000
-        val REGEX_DYNAMIC = Regex("""["'`]([a-z0-9]{8,14}-[a-z]{3,6})["'`]\s*:\s*["'`]([A-Za-z0-9_-]{12,20})["'`]""")
         const val PREF_SHOW_LOCKED = "pref_show_locked"
         val UNLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ROOT)
 

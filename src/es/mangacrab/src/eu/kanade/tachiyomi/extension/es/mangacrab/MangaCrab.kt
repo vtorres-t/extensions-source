@@ -2,10 +2,10 @@ package eu.kanade.tachiyomi.extension.es.mangacrab
 
 import android.annotation.SuppressLint
 import android.app.Application
-import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
-import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.preference.EditTextPreference
@@ -101,7 +101,7 @@ abstract class MangaCrab :
             return sessionAuth!!
         }
 
-        val captured = withTimeoutOrNull(25_000L) {
+        val captured = withTimeoutOrNull(45_000L) {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine<Pair<String, String>?> { cont ->
                     val webView = WebView(context)
@@ -110,8 +110,10 @@ abstract class MangaCrab :
                     fun finish(result: Pair<String, String>?) {
                         if (finished) return
                         finished = true
-                        webView.stopLoading()
-                        webView.destroy()
+                        Handler(Looper.getMainLooper()).post {
+                            webView.stopLoading()
+                            webView.destroy()
+                        }
                         if (cont.isActive) cont.resume(result)
                     }
 
@@ -121,46 +123,31 @@ abstract class MangaCrab :
                         userAgentString = headers["User-Agent"]
                     }
 
-                    webView.addJavascriptInterface(
-                        object {
-                            @JavascriptInterface
-                            fun onHeadersCaptured(dynKey: String, dynVal: String, mvToken: String) {
-                                Handler(Looper.getMainLooper()).post {
+                    webView.webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): WebResourceResponse? {
+                            val reqUrl = request?.url?.toString().orEmpty()
+                            val reqHeaders = request?.requestHeaders.orEmpty()
+                            if (reqUrl.contains("/api/mv/")) {
+                                var dynKey = ""
+                                var dynVal = ""
+                                var mvToken = ""
+                                for ((k, v) in reqHeaders) {
+                                    val lk = k.lowercase()
+                                    if (lk == "x-mv-token") {
+                                        mvToken = v
+                                    } else if (lk.matches(Regex("""^[a-z0-9]{8,14}-[a-z]{3,6}$"""))) {
+                                        dynKey = lk
+                                        dynVal = v
+                                    }
+                                }
+                                if (dynKey.isNotEmpty() && dynVal.isNotEmpty() && mvToken.isNotEmpty()) {
                                     finish("$dynKey:$dynVal" to mvToken)
                                 }
                             }
-                        },
-                        "AndroidBridge",
-                    )
-
-                    val hookScript = """
-                        (function() {
-                            const origFetch = window.fetch;
-                            window.fetch = async function(input, init) {
-                                try {
-                                    const url = typeof input === 'string' ? input : (input && input.url) || '';
-                                    const hdrs = (init && init.headers) || (input && input.headers);
-                                    if (url.includes('/api/mv/') && hdrs) {
-                                        const entries = hdrs instanceof Headers ? Array.from(hdrs.entries()) : Object.entries(hdrs);
-                                        let dynK = '', dynV = '', tok = '';
-                                        for (const [k, v] of entries) {
-                                            const lk = k.toLowerCase();
-                                            if (lk === 'x-mv-token') tok = v;
-                                            else if (/^[a-z0-9]{8,14}-[a-z]{3,6}$/.test(lk)) { dynK = lk; dynV = v; }
-                                        }
-                                        if (dynK && dynV && tok && window.AndroidBridge) {
-                                            window.AndroidBridge.onHeadersCaptured(dynK, dynV, tok);
-                                        }
-                                    }
-                                } catch (e) {}
-                                return origFetch.apply(this, arguments);
-                            };
-                        })();
-                    """.trimIndent()
-
-                    webView.webViewClient = object : WebViewClient() {
-                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                            view?.evaluateJavascript(hookScript, null)
+                            return super.shouldInterceptRequest(view, request)
                         }
                     }
 

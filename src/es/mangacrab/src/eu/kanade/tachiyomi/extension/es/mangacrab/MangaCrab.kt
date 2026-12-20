@@ -77,7 +77,6 @@ abstract class MangaCrab :
         .set("Origin", baseUrl)
         .build()
 
-
     private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {
         preferences.getString(PREF_MV_CLIENT, null)?.takeIf { it != stale }?.let { return it }
         val mvClient = client.get(baseUrl, Fetch.DOCUMENT).asJsoup()

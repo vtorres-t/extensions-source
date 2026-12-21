@@ -58,8 +58,6 @@ abstract class MangaCrab :
     @Volatile
     private var tokenState: TokenState? = null
 
-    private class TokenState(val client: String, val value: String, val issuedAt: TimeMark, val ttl: Duration)
-
     private suspend fun apiGet(url: HttpUrl): Response {
         val mvClient = preferences.getString(PREF_MV_CLIENT, null) ?: fetchMvClient(null)
         try {
@@ -153,7 +151,6 @@ abstract class MangaCrab :
             .build()
         return client.get(reqUrl, Fetch.XHR).parseAs()
     }
-
 
     private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {
         preferences.getString(PREF_MV_CLIENT, null)?.takeIf { it != stale }?.let { return it }

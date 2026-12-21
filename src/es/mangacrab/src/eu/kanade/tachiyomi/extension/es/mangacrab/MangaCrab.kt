@@ -87,27 +87,39 @@ abstract class MangaCrab :
         }
         val siteKey = preferences.getString(PREF_SITEKEY, null) ?: DEFAULT_SITEKEY
         val solverEndpoint = preferences.getString(PREF_SOLVER_URL, DEFAULT_SOLVER_URL)?.trim().orEmpty()
-        val turnstile = if (solverEndpoint.isNotEmpty()) {
-            fetchRemoteTurnstile(solverEndpoint, baseUrl, siteKey)
+
+        val headers = if (solverEndpoint.isNotEmpty()) {
+            val solved = fetchRemoteTurnstile(solverEndpoint, baseUrl, siteKey)
+            headersBuilder()
+                .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
+                .set(CF_HEADER, solved.token)
+                .set("Origin", baseUrl)
+                .set("Referer", "$baseUrl/")
+                .apply {
+                    if (solved.userAgent.isNotEmpty()) set("User-Agent", solved.userAgent)
+                    if (solved.cookies.isNotEmpty()) set("Cookie", solved.cookies)
+                }
+                .build()
         } else {
-            getTurnstileToken(baseUrl, siteKey)
+            val turnstile = getTurnstileToken(baseUrl, siteKey)
+            headersBuilder()
+                .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
+                .set(CF_HEADER, turnstile)
+                .build()
         }
-        val headers = headersBuilder()
-            .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
-            .set(CF_HEADER, turnstile)
-            .build()
+
         val dto = client.get("$baseUrl$TOKEN_PATH".toHttpUrl(), headers, Fetch.XHR).parseAs<TokenDto>()
         val ttl = (dto.expiresIn?.seconds ?: DEFAULT_TOKEN_TTL).coerceAtLeast(30.seconds)
         tokenState = TokenState(mvClient, dto.token, TimeSource.Monotonic.markNow(), ttl)
         dto.token
     }
 
-    private suspend fun fetchRemoteTurnstile(endpoint: String, targetUrl: String, key: String): String {
+    private suspend fun fetchRemoteTurnstile(endpoint: String, targetUrl: String, key: String): SolverResponseDto {
         val reqUrl = endpoint.toHttpUrl().newBuilder()
             .addQueryParameter("url", targetUrl)
             .addQueryParameter("sitekey", key)
             .build()
-        return client.get(reqUrl, Fetch.XHR).parseAs<SolverResponseDto>().token
+        return client.get(reqUrl, Fetch.XHR).parseAs()
     }
 
     private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {

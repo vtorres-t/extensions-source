@@ -133,8 +133,10 @@ class TokenDto(
 )
 
 @Serializable
-class SolverResponseDto(
+internal class SolverResponseDto(
     val token: String,
+    val userAgent: String = "",
+    val cookies: String = "",
 )
 
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)

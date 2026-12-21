@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "MyReadingManga"
-    versionCode = 2
+    versionCode = 3
     contentWarning = ContentWarning.NSFW
 
     listOf("en", "es").forEach {

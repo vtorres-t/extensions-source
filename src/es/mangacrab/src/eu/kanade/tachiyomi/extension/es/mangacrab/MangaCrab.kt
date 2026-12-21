@@ -75,10 +75,28 @@ abstract class MangaCrab :
         return client.get(url, apiHeaders(mvClient, token), Fetch.XHR)
     }
 
-    private fun apiHeaders(mvClient: String, token: String): Headers = headersBuilder()
-        .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
-        .set(TOKEN_HEADER, token)
-        .build()
+    private class TokenState(
+        val client: String,
+        val value: String,
+        val issuedAt: TimeMark,
+        val ttl: Duration,
+        val ua: String = "",
+        val cookies: String = "",
+    )
+
+    private fun apiHeaders(mvClient: String, token: String): Headers {
+        val state = tokenState
+        return headersBuilder()
+            .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
+            .set(TOKEN_HEADER, token)
+            .set("Origin", baseUrl)
+            .set("Referer", "$baseUrl/")
+            .apply {
+                if (state != null && state.ua.isNotEmpty()) set("User-Agent", state.ua)
+                if (state != null && state.cookies.isNotEmpty()) set("Cookie", state.cookies)
+            }
+            .build()
+    }
 
     private suspend fun getToken(mvClient: String, force: Boolean): String = tokenMutex.withLock {
         val cached = tokenState
@@ -88,25 +106,31 @@ abstract class MangaCrab :
         val siteKey = preferences.getString(PREF_SITEKEY, null) ?: DEFAULT_SITEKEY
         val solverEndpoint = preferences.getString(PREF_SOLVER_URL, DEFAULT_SOLVER_URL)?.trim().orEmpty()
 
-        val headers = if (solverEndpoint.isNotEmpty()) {
-            val solved = fetchRemoteTurnstile(solverEndpoint, baseUrl, siteKey)
-            headersBuilder()
-                .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
-                .set(CF_HEADER, solved.token)
-                .set("Origin", baseUrl)
-                .set("Referer", "$baseUrl/")
-                .apply {
-                    if (solved.userAgent.isNotEmpty()) set("User-Agent", solved.userAgent)
-                    if (solved.cookies.isNotEmpty()) set("Cookie", solved.cookies)
-                }
-                .build()
-        } else {
-            val turnstile = getTurnstileToken(baseUrl, siteKey)
-            headersBuilder()
-                .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
-                .set(CF_HEADER, turnstile)
-                .build()
+        if (solverEndpoint.isNotEmpty()) {
+            val solved = fetchRemoteTurnstile(
+                endpoint = solverEndpoint,
+                targetUrl = baseUrl,
+                key = siteKey,
+                headerName = mvClient.substringBefore(':'),
+                headerVal = mvClient.substringAfter(':'),
+            )
+            val ttl = (solved.expiresIn?.seconds ?: DEFAULT_TOKEN_TTL).coerceAtLeast(30.seconds)
+            tokenState = TokenState(
+                client = mvClient,
+                value = solved.token,
+                issuedAt = TimeSource.Monotonic.markNow(),
+                ttl = ttl,
+                ua = solved.userAgent,
+                cookies = solved.cookies,
+            )
+            return solved.token
         }
+
+        val turnstile = getTurnstileToken(baseUrl, siteKey)
+        val headers = headersBuilder()
+            .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
+            .set(CF_HEADER, turnstile)
+            .build()
 
         val dto = client.get("$baseUrl$TOKEN_PATH".toHttpUrl(), headers, Fetch.XHR).parseAs<TokenDto>()
         val ttl = (dto.expiresIn?.seconds ?: DEFAULT_TOKEN_TTL).coerceAtLeast(30.seconds)
@@ -114,13 +138,22 @@ abstract class MangaCrab :
         dto.token
     }
 
-    private suspend fun fetchRemoteTurnstile(endpoint: String, targetUrl: String, key: String): SolverResponseDto {
+    private suspend fun fetchRemoteTurnstile(
+        endpoint: String,
+        targetUrl: String,
+        key: String,
+        headerName: String,
+        headerVal: String,
+    ): SolverResponseDto {
         val reqUrl = endpoint.toHttpUrl().newBuilder()
             .addQueryParameter("url", targetUrl)
             .addQueryParameter("sitekey", key)
+            .addQueryParameter("header_name", headerName)
+            .addQueryParameter("header_val", headerVal)
             .build()
         return client.get(reqUrl, Fetch.XHR).parseAs()
     }
+
 
     private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {
         preferences.getString(PREF_MV_CLIENT, null)?.takeIf { it != stale }?.let { return it }

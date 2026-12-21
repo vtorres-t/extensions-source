@@ -135,6 +135,7 @@ class TokenDto(
 @Serializable
 internal class SolverResponseDto(
     val token: String,
+    @SerialName("expires_in") val expiresIn: Long? = null,
     val userAgent: String = "",
     val cookies: String = "",
 )

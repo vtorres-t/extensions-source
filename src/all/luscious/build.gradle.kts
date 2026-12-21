@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Luscious"
-    versionCode = 8
+    versionCode = 9
     contentWarning = ContentWarning.NSFW
 
     listOf("en", "es", "other", "all").forEach {

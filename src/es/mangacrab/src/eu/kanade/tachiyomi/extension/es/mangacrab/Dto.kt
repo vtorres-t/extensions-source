@@ -126,4 +126,15 @@ class GenreOptionDto(
     val slug: String,
 )
 
+@Serializable
+class TokenDto(
+    val token: String,
+    @SerialName("expires_in") val expiresIn: Long? = null,
+)
+
+@Serializable
+class SolverResponseDto(
+    val token: String,
+)
+
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)

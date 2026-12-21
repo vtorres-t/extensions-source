@@ -24,8 +24,6 @@ import keiyoushi.utils.long
 import keiyoushi.utils.parseAs
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -88,7 +86,12 @@ abstract class MangaCrab :
             return cached.value
         }
         val siteKey = preferences.getString(PREF_SITEKEY, null) ?: DEFAULT_SITEKEY
-        val turnstile = getTurnstileToken(baseUrl, siteKey)
+        val solverEndpoint = preferences.getString(PREF_SOLVER_URL, DEFAULT_SOLVER_URL)?.trim().orEmpty()
+        val turnstile = if (solverEndpoint.isNotEmpty()) {
+            fetchRemoteTurnstile(solverEndpoint, baseUrl, siteKey)
+        } else {
+            getTurnstileToken(baseUrl, siteKey)
+        }
         val headers = headersBuilder()
             .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
             .set(CF_HEADER, turnstile)
@@ -97,6 +100,14 @@ abstract class MangaCrab :
         val ttl = (dto.expiresIn?.seconds ?: DEFAULT_TOKEN_TTL).coerceAtLeast(30.seconds)
         tokenState = TokenState(mvClient, dto.token, TimeSource.Monotonic.markNow(), ttl)
         dto.token
+    }
+
+    private suspend fun fetchRemoteTurnstile(endpoint: String, targetUrl: String, key: String): String {
+        val reqUrl = endpoint.toHttpUrl().newBuilder()
+            .addQueryParameter("url", targetUrl)
+            .addQueryParameter("sitekey", key)
+            .build()
+        return client.get(reqUrl, Fetch.XHR).parseAs<SolverResponseDto>().token
     }
 
     private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {
@@ -373,6 +384,13 @@ abstract class MangaCrab :
             summary = "%s"
             setDefaultValue("sentence")
         }.also(screen::addPreference)
+
+        EditTextPreference(screen.context).apply {
+            key = PREF_SOLVER_URL
+            title = "URL del Solver Turnstile"
+            summary = "Endpoint HTTP local para resolver Turnstile (vacío = nativo)"
+            setDefaultValue(DEFAULT_SOLVER_URL)
+        }.also(screen::addPreference)
     }
 
     private companion object {
@@ -397,11 +415,8 @@ abstract class MangaCrab :
         private const val FIX_LEET_PREF = "fix_leetspeak_enabled"
         private const val CASE_MODE_PREF = "title_case_mode"
         private const val DEFAULT_TAGS = "Sin Censura, historia corta, Novela, Full Color, continuación"
+
+        private const val PREF_SOLVER_URL = "turnstile_solver_url"
+        private const val DEFAULT_SOLVER_URL = "http://192.168.1.190:8192/turnstile"
     }
 }
-
-@Serializable
-private class TokenDto(
-    val token: String,
-    @SerialName("expires_in") val expiresIn: Long? = null,
-)

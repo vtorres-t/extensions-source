@@ -6,17 +6,35 @@ plugins {
 
 keiyoushi {
     name = "Toomics"
-    versionCode = 1
+    versionCode = 2
     contentWarning = ContentWarning.NSFW
 
-    listOf("en", "es-419", "es").forEach { langCode ->
+    // Ids from when the sources were named "Toomics (Only free chapters)"
+    mapOf(
+        "en" to 7004582542854505662L,
+        "es-419" to 7362369816539610504L,
+        "es" to 4863693274136077953L,
+    ).forEach { (langCode, sourceId) ->
         source {
-            name = "Toomics (Only free chapters)"
             lang = langCode
             baseUrl = "https://global.toomics.com"
-            when (langCode) {
-                "es-419" -> id = 7362369816539610504L
-            }
+            id = sourceId
         }
     }
+
+    listOf("ja", "th").forEach { langCode ->
+        source {
+            lang = langCode
+            baseUrl = "https://global.toomics.com"
+        }
+    }
+
+    deeplink {
+        path("/.*/webtoon/episode/toon/..*")
+        path("/.*/webtoon/detail/code/..*")
+    }
+}
+
+dependencies {
+    implementation(project(":lib:i18n"))
 }

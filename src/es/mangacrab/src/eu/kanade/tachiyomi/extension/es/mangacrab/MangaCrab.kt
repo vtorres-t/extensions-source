@@ -58,8 +58,6 @@ abstract class MangaCrab :
     @Volatile
     private var tokenState: TokenState? = null
 
-    private class TokenState(val client: String, val value: String, val issuedAt: TimeMark, val ttl: Duration)
-
     private suspend fun apiGet(url: HttpUrl): Response {
         val mvClient = preferences.getString(PREF_MV_CLIENT, null) ?: fetchMvClient(null)
         try {
@@ -75,25 +73,83 @@ abstract class MangaCrab :
         return client.get(url, apiHeaders(mvClient, token), Fetch.XHR)
     }
 
-    private fun apiHeaders(mvClient: String, token: String): Headers = headersBuilder()
-        .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
-        .set(TOKEN_HEADER, token)
-        .build()
+    private class TokenState(
+        val client: String,
+        val value: String,
+        val issuedAt: TimeMark,
+        val ttl: Duration,
+        val ua: String = "",
+        val cookies: String = "",
+    )
+
+    private fun apiHeaders(mvClient: String, token: String): Headers {
+        val state = tokenState
+        return headersBuilder()
+            .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
+            .set(TOKEN_HEADER, token)
+            .set("Origin", baseUrl)
+            .set("Referer", "$baseUrl/")
+            .apply {
+                if (state != null && state.ua.isNotEmpty()) set("User-Agent", state.ua)
+                if (state != null && state.cookies.isNotEmpty()) set("Cookie", state.cookies)
+            }
+            .build()
+    }
 
     private suspend fun getToken(mvClient: String, force: Boolean): String = tokenMutex.withLock {
         val cached = tokenState
         if (!force && cached != null && cached.client == mvClient && cached.issuedAt.elapsedNow() < cached.ttl / 2) {
             return cached.value
         }
-        val turnstile = getTurnstileToken(baseUrl, SITEKEY)
+        val siteKey = preferences.getString(PREF_SITEKEY, null) ?: DEFAULT_SITEKEY
+        val solverEndpoint = preferences.getString(PREF_SOLVER_URL, DEFAULT_SOLVER_URL)?.trim().orEmpty()
+
+        if (solverEndpoint.isNotEmpty()) {
+            val solved = fetchRemoteTurnstile(
+                endpoint = solverEndpoint,
+                targetUrl = baseUrl,
+                key = siteKey,
+                headerName = mvClient.substringBefore(':'),
+                headerVal = mvClient.substringAfter(':'),
+            )
+            val ttl = (solved.expiresIn?.seconds ?: DEFAULT_TOKEN_TTL).coerceAtLeast(30.seconds)
+            tokenState = TokenState(
+                client = mvClient,
+                value = solved.token,
+                issuedAt = TimeSource.Monotonic.markNow(),
+                ttl = ttl,
+                ua = solved.userAgent,
+                cookies = solved.cookies,
+            )
+            return solved.token
+        }
+
+        val turnstile = getTurnstileToken(baseUrl, siteKey)
         val headers = headersBuilder()
             .set(mvClient.substringBefore(':'), mvClient.substringAfter(':'))
             .set(CF_HEADER, turnstile)
             .build()
+
         val dto = client.get("$baseUrl$TOKEN_PATH".toHttpUrl(), headers, Fetch.XHR).parseAs<TokenDto>()
-        val ttl = dto.expiresIn.seconds.coerceAtLeast(30.seconds)
+        val ttl = (dto.expiresIn?.seconds ?: DEFAULT_TOKEN_TTL).coerceAtLeast(30.seconds)
         tokenState = TokenState(mvClient, dto.token, TimeSource.Monotonic.markNow(), ttl)
         dto.token
+    }
+
+    private suspend fun fetchRemoteTurnstile(
+        endpoint: String,
+        targetUrl: String,
+        key: String,
+        headerName: String,
+        headerVal: String,
+    ): SolverResponseDto {
+        val reqUrl = endpoint.toHttpUrl().newBuilder()
+            .addQueryParameter("url", targetUrl)
+            .addQueryParameter("sitekey", key)
+            .addQueryParameter("header_name", headerName)
+            .addQueryParameter("header_val", headerVal)
+            .build()
+        return client.get(reqUrl, Fetch.XHR).parseAs()
     }
 
     private suspend fun fetchMvClient(stale: String?): String = mvClientMutex.withLock {
@@ -110,6 +166,9 @@ abstract class MangaCrab :
         var headerFunction: String? = null
         for (scriptUrl in scriptUrls) {
             val script = client.get(scriptUrl, Fetch.SCRIPT).body.string()
+            SITEKEY_REGEX.find(script)?.let {
+                preferences.edit().putString(PREF_SITEKEY, it.groupValues[1]).apply()
+            }
             headerFunction = headerFunction ?: SPREAD_REGEX.find(script)?.groupValues?.get(1)
             val match = headerFunction?.let { headerRegex(it).find(script) } ?: continue
             val mvClient = "${match.groupValues[1]}:${match.groupValues[2]}"
@@ -367,17 +426,27 @@ abstract class MangaCrab :
             summary = "%s"
             setDefaultValue("sentence")
         }.also(screen::addPreference)
+
+        EditTextPreference(screen.context).apply {
+            key = PREF_SOLVER_URL
+            title = "URL del Solver Turnstile"
+            summary = "Endpoint HTTP local para resolver Turnstile (vacío = nativo)"
+            setDefaultValue(DEFAULT_SOLVER_URL)
+        }.also(screen::addPreference)
     }
 
     private companion object {
         const val PER_PAGE = 24
         const val CHAPTERS_PER_PAGE = 5000
         const val PREF_MV_CLIENT = "pref_mv_header"
-        const val SITEKEY = "0x4AAAAAAG3zWUqUIcQtYn2x"
+        const val PREF_SITEKEY = "pref_mv_sitekey"
+        const val DEFAULT_SITEKEY = "0x4AAAAAAG3zWUqUIcQtYn2x"
         const val TOKEN_PATH = "/api/mv/token"
         const val TOKEN_HEADER = "x-mv-token"
         const val CF_HEADER = "x-mv-cf"
+        val DEFAULT_TOKEN_TTL = 5.minutes
         val RESCAN_COOLDOWN = 2.minutes
+        val SITEKEY_REGEX = Regex("""sitekey\s*:\s*[`"']?(0x[A-Za-z0-9_-]{10,})[`"']?""")
         val SPREAD_REGEX = Regex("""\.\.\.([\w$]+)\(\)\s*,\s*["'`]x-mv-cf["'`]""")
         const val MAX_SCRIPTS = 25
         const val PREF_SHOW_LOCKED = "pref_show_locked"
@@ -388,5 +457,8 @@ abstract class MangaCrab :
         private const val FIX_LEET_PREF = "fix_leetspeak_enabled"
         private const val CASE_MODE_PREF = "title_case_mode"
         private const val DEFAULT_TAGS = "Sin Censura, historia corta, Novela, Full Color, continuación"
+
+        private const val PREF_SOLVER_URL = "turnstile_solver_url"
+        private const val DEFAULT_SOLVER_URL = "http://192.168.1.190:8192/turnstile"
     }
 }

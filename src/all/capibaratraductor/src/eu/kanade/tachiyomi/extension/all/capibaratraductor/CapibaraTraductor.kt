@@ -51,7 +51,7 @@ abstract class CapibaraTraductor :
 
     private val intl = Intl(
         language = lang,
-        availableLanguages = setOf("en", "es", "pt-BR"),
+        availableLanguages = setOf("en", "es"),
         baseLanguage = "en",
         classLoader = this::class.java.classLoader!!,
     )

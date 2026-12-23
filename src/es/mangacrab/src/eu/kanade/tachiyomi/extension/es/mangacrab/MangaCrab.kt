@@ -367,13 +367,6 @@ abstract class MangaCrab :
             summary = "%s"
             setDefaultValue("sentence")
         }.also(screen::addPreference)
-
-        EditTextPreference(screen.context).apply {
-            key = PREF_SOLVER_URL
-            title = "URL del Solver Turnstile"
-            summary = "Endpoint HTTP local para resolver Turnstile (vacío = nativo)"
-            setDefaultValue(DEFAULT_SOLVER_URL)
-        }.also(screen::addPreference)
     }
 
     private companion object {

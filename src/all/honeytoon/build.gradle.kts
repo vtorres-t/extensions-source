@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "Honeytoon"
-    versionCode = 2
+    versionCode = 3
     contentWarning = ContentWarning.MIXED
 
     listOf("en", "es").forEach {

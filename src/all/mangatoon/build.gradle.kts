@@ -6,13 +6,27 @@ plugins {
 
 keiyoushi {
     name = "MangaToon (Limited)"
-    versionCode = 4
+    versionCode = 5
     contentWarning = ContentWarning.SAFE
 
     listOf("en", "es").forEach {
         source {
             lang = it
-            baseUrl = "https://mangatoon.mobi"
+            baseUrl = when (it) {
+                "fr", "de", "it", "ar" -> "https://$it.mangatoon.mobi"
+                else -> "https://mangatoon.mobi"
+            }
         }
+    }
+
+    deeplink {
+        host("mangatoon.mobi")
+        host("fr.mangatoon.mobi")
+        host("de.mangatoon.mobi")
+        host("it.mangatoon.mobi")
+        host("ar.mangatoon.mobi")
+        host("h5.mangatoon.mobi")
+        host("mangatooncom.vn")
+        path("/..*")
     }
 }

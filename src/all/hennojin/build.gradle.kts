@@ -5,14 +5,17 @@ plugins {
 }
 
 keiyoushi {
-    name = "Hennojin"
-    versionCode = 1
+    name = "BR Yaoi"
+    versionCode = 2
     contentWarning = ContentWarning.NSFW
 
-    listOf("en").forEach {
-        source {
-            lang = it
-            baseUrl = "https://hennojin.com"
-        }
+    source {
+        lang = "pt-BR"
+        baseUrl = "https://bryaoi.com"
+    }
+
+    deeplink {
+        path("/yaoi/..*")
+        path("/ler/..*")
     }
 }

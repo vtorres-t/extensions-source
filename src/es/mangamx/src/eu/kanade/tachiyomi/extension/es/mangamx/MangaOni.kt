@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.extension.es.mangamx
 
 import android.content.SharedPreferences
 import android.net.Uri
-import android.util.Base64
 import androidx.preference.CheckBoxPreference
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
@@ -25,9 +24,9 @@ import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferencesLazy
 import keiyoushi.utils.tryParseDateTime
 import kotlinx.serialization.json.JsonElement
-import java.nio.charset.Charset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.io.encoding.Base64
 
 @Source
 abstract class MangaOni :
@@ -172,7 +171,7 @@ abstract class MangaOni :
             ?.data()?.substringAfter("'")?.substringBefore("'")
             ?: throw Exception("unicap not found")
         val drop = encoded.length % 4
-        val decoded = Base64.decode(encoded.dropLast(drop), Base64.DEFAULT).toString(Charset.defaultCharset())
+        val decoded = Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded.dropLast(drop)).decodeToString()
         val path = decoded.substringBefore("||")
 
         return decoded.substringAfter("[").substringBefore("]").split(",").mapIndexed { i, file ->
@@ -270,37 +269,9 @@ abstract class MangaOni :
             title = CONTENT_PREF_TITLE
             summary = CONTENT_PREF_SUMMARY
             setDefaultValue(CONTENT_PREF_DEFAULT_VALUE)
-        }.also(screen::addPreference)
+        }
 
-        SwitchPreferenceCompat(screen.context).apply {
-            key = CLEAN_ENABLED_PREF
-            title = "Limpiar etiquetas de los títulos"
-            summary = "Elimina textos entre paréntesis o corchetes y puntos finales"
-            setDefaultValue(true)
-        }.also(screen::addPreference)
-
-        EditTextPreference(screen.context).apply {
-            key = CLEAN_TAGS_PREF
-            title = "Etiquetas a eliminar"
-            summary = "Sepáralas por comas (ej. Sin Censura, historia corta)"
-            setDefaultValue(DEFAULT_TAGS)
-        }.also(screen::addPreference)
-
-        SwitchPreferenceCompat(screen.context).apply {
-            key = FIX_LEET_PREF
-            title = "Corregir números por letras"
-            summary = "Convierte palabras censuradas como POLICI4S en Policias"
-            setDefaultValue(true)
-        }.also(screen::addPreference)
-
-        ListPreference(screen.context).apply {
-            key = CASE_MODE_PREF
-            title = "Formato de mayúsculas"
-            entries = arrayOf("Sin cambios", "Tipo Título (El Juego del Lobo)", "Tipo Oración (El juego del lobo)")
-            entryValues = arrayOf("none", "title", "sentence")
-            summary = "%s"
-            setDefaultValue("sentence")
-        }.also(screen::addPreference)
+        screen.addPreference(contentPref)
     }
 
     private fun hideNSFWContent(): Boolean = preferences.getBoolean(CONTENT_PREF, CONTENT_PREF_DEFAULT_VALUE)

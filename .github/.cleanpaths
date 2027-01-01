@@ -23,6 +23,7 @@ src/zh
 .github/workflows/build_pull_request.yml
 .github/workflows/issue_moderator.yml
 .github/workflows/docs.yml
+.github/workflows/pr_checklist.yml
 .github/pull_request_template.md
 .github/renovate.json
 
